@@ -251,11 +251,23 @@ welcher Bus). Ein Klick speichert (nochmal = leeren), Statuszeile je Gig.
 `bus_plan`-Tabelle (unique je `event_id`, Cascade-Delete), `src/lib/bus.ts`,
 API `/api/bus/save` (partielles Upsert, eingeloggt = erlaubt). Rein Backend.
 
-### Dokumente (Google Drive)
+### Dokumente (`/backend/dokumente`)
 
-Kein Upload bei uns — die Ablage bleibt im Google Drive der Band. Env-Var
-**`DRIVE_DOCS_URL`** (Ordner-Link) blendet eine „Dokumente"-Kachel im Crew-Bereich
-und „Belege in Google Drive" auf `/backend/finanzen` ein; leer = ausgeblendet.
+Google Drive des `info@`-Kontos im Backend, **ohne Google-Login** der Mitglieder:
+Ordner durchklicken („Meine Ablage" / „Für mich freigegeben"), Suche, Download,
+Upload (≤ 4 MB, Vercel-Limit) und „Neuer Ordner". Bewusst **kein**
+Löschen/Umbenennen/Verschieben — das bleibt in Drive. **Alle außer Aushilfen**
+(`canUseMailbox`). Kern `src/lib/drive.ts`, APIs `/api/drive/{file,upload,folder}`.
+- **Anmeldung**: dieselbe schlüssellose Kette wie das Postfach, ausgelagert nach
+  `src/lib/google-auth.ts` (`googleAccessToken(scope)`). Scope
+  `https://www.googleapis.com/auth/drive` muss in der Admin-Konsole (Domainweite
+  Delegierung) beim Dienstkonto `postfach-backend` **zusätzlich** zu `gmail.modify`
+  eingetragen sein — sonst zeigt die Seite „noch nicht freigeschaltet".
+- Downloads werden durchgereicht, immer als Anhang (`octet-stream`, nie auf unserer
+  Domain angezeigt). Google Docs → PDF, Tabellen → XLSX.
+- Lokal ohne Google-Env: Demo-Ordner; in Prod ohne Env: „nicht eingerichtet".
+- Datenschutz: alle Crew-Mitglieder sehen alles in der info@-Ablage → private
+  Steuerunterlagen gehören nicht dorthin.
 
 ### Verfügbarkeit (`/backend/verfuegbarkeit`)
 
@@ -385,6 +397,7 @@ Gmail-Anbindung `src/lib/mailbox-gmail.ts`, APIs `/api/mailbox/{action,send,atta
 - **Anmeldung ohne Schlüssel:** Vercel-OIDC-Token → Workload Identity Federation im
   Google-Projekt `swallows-rose-postfach` → Dienstkonto `postfach-backend` mit
   domainweiter Delegation (`gmail.modify`). Dienstkonto-Schlüssel sind per Richtlinie gesperrt.
+- Die Google-Anmeldung (Token-Kette) liegt in `src/lib/google-auth.ts`, geteilt mit Dokumente.
 - **Env (nur Production):** `GMAIL_SERVICE_ACCOUNT`, `GMAIL_WORKLOAD_PROVIDER`,
   optional `GMAIL_MAILBOX_USER`. Ohne die Werte: lokal
   Demo-Mails aus `src/lib/mailbox-demo.ts`, in Prod ein Hinweis „nicht eingerichtet".

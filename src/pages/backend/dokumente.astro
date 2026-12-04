@@ -1,0 +1,207 @@
+---
+// Dokumente — the band's Google Drive (info@) inside the backend, no Google
+// login needed. Browse, search, download, upload, new folder. Not for subs.
+// See src/lib/drive.ts.
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import { canUseMailbox } from '../../lib/mailbox';
+import {
+  driveMode, getFolder, searchFiles, canDownload, isDriveId, GoogleScopeError,
+  ROOT, SHARED, MAX_UPLOAD_BYTES, type FolderView, type DriveItem,
+} from '../../lib/drive';
+
+if (!canUseMailbox(Astro.locals.user)) return Astro.redirect('/backend');
+
+const params = Astro.url.searchParams;
+const rawFolder = params.get('folder') ?? ROOT.id;
+const folderId = isDriveId(rawFolder) ? rawFolder : ROOT.id;
+const query = (params.get('q') ?? '').trim().slice(0, 100);
+
+let view: FolderView | null = null;
+let results: DriveItem[] | null = null;
+let problem: 'scope' | 'failed' | 'missing' | null = null;
+if (driveMode !== 'off') {
+  try {
+    if (query) results = await searchFiles(query);
+    else {
+      view = await getFolder(folderId);
+      if (!view) problem = 'missing';
+    }
+  } catch (err) {
+    problem = err instanceof GoogleScopeError ? 'scope' : 'failed';
+    if (problem === 'failed') console.error('[dokumente]', err);
+  }
+}
+const items = results ?? view?.items ?? [];
+const canWrite = !!view && view.folder.id !== SHARED.id;
+
+const tz = 'Europe/Berlin';
+const fmtDate = (iso: string) =>
+  new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: tz }).format(new Date(iso));
+const fmtSize = (n: number | null) =>
+  n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`;
+const folderHref = (id: string) => `/backend/dokumente${id === ROOT.id ? '' : `?folder=${encodeURIComponent(id)}`}`;
+const icon = (it: DriveItem) =>
+  it.isFolder ? '📁' : it.kind === 'PDF' ? '📄' : it.kind === 'Bild' ? '🖼' : /Tabelle/.test(it.kind) ? '📊' : '📎';
+const tabClass = (active: boolean) =>
+  `rounded-lg border px-3 py-2 text-xs uppercase tracking-[0.15em] transition-colors ${
+    active ? 'border-flame bg-flame text-ink' : 'border-cream/15 text-cream-soft hover:border-flame hover:text-flame'
+  }`;
+const topId = view ? (view.crumbs[0]?.id ?? view.folder.id) : '';
+---
+
+<Layout title="Dokumente — Swallow's Rose Crew" chrome={false}>
+  <section class="mx-auto min-h-[100dvh] max-w-3xl px-6 py-16">
+    <a href="/backend" class="mb-8 inline-block text-xs uppercase tracking-[0.2em] text-cream-soft transition-colors hover:text-flame">
+      ← Crew-Bereich
+    </a>
+
+    <p class="mb-2 text-xs uppercase tracking-[0.3em] text-flame">Ablage</p>
+    <h1 class="text-5xl">Dokumente</h1>
+    <p class="mt-3 text-sm text-cream-soft">
+      Google Drive der Band (info@) — ohne eigenen Google-Login. Löschen, Umbenennen und Verschieben geht weiter direkt in Google Drive.
+    </p>
+
+    {driveMode === 'demo' && (
+      <p class="mt-4 rounded-lg border border-cream/15 px-4 py-2 text-xs text-cream/50">Demo-Daten (lokal, ohne Google-Anbindung).</p>
+    )}
+    {driveMode === 'off' && (
+      <p class="mt-8 rounded-xl border border-flame/40 bg-flame/10 p-4 text-sm text-cream-soft">Dokumente sind noch nicht eingerichtet.</p>
+    )}
+    {problem === 'scope' && (
+      <div class="mt-8 rounded-xl border border-flame/40 bg-flame/10 p-4 text-sm text-cream-soft">
+        ⚠️ <b>Drive-Zugriff ist noch nicht freigeschaltet.</b> In der Google-Admin-Konsole (Sicherheit → API-Steuerung →
+        Domainweite Delegierung) muss beim Postfach-Dienstkonto zusätzlich der Bereich
+        <code class="text-flame">https://www.googleapis.com/auth/drive</code> eingetragen werden.
+      </div>
+    )}
+    {problem === 'failed' && (
+      <p class="mt-8 rounded-xl border border-flame/40 bg-flame/10 p-4 text-sm text-cream-soft">Google Drive antwortet gerade nicht. Bitte später nochmal.</p>
+    )}
+    {problem === 'missing' && (
+      <p class="mt-8 text-sm text-cream/50">Ordner nicht gefunden. <a class="text-flame underline" href={folderHref(ROOT.id)}>Zur Ablage</a></p>
+    )}
+
+    {driveMode !== 'off' && !problem && (
+      <>
+        <div class="mt-8 flex flex-wrap items-center gap-2">
+          <a href={folderHref(ROOT.id)} class={tabClass(!query && topId === ROOT.id)}>{ROOT.name}</a>
+          <a href={folderHref(SHARED.id)} class={tabClass(!query && topId === SHARED.id)}>{SHARED.name}</a>
+          <form method="get" class="ml-auto flex min-w-0 flex-1 gap-2 sm:max-w-xs">
+            <input name="q" value={query} placeholder="Suchen …" autocomplete="off"
+              class="min-w-0 flex-1 rounded-lg border border-cream/15 bg-ink px-3 py-2 text-sm text-cream outline-none placeholder:text-cream/30 focus:border-flame" />
+          </form>
+        </div>
+
+        {query ? (
+          <p class="mt-5 text-sm text-cream-soft">
+            {items.length} Treffer für „{query}“ · <a class="text-flame underline" href={folderHref(ROOT.id)}>Suche beenden</a>
+          </p>
+        ) : view && (
+          <nav class="mt-5 flex flex-wrap items-center gap-1 text-sm text-cream-soft" aria-label="Ordnerpfad">
+            {view.crumbs.map((c) => (
+              <>
+                <a href={folderHref(c.id)} class="hover:text-flame">{c.name}</a>
+                <span class="text-cream/30">/</span>
+              </>
+            ))}
+            <span class="text-cream">{view.folder.name}</span>
+          </nav>
+        )}
+
+        {canWrite && (
+          <div class="mt-4 flex flex-wrap items-center gap-2" id="tools" data-folder={view!.folder.id} data-max={MAX_UPLOAD_BYTES}>
+            <label class="cursor-pointer rounded-lg bg-flame px-4 py-2 font-display text-base uppercase tracking-wide text-ink transition-colors hover:bg-flame-soft">
+              ＋ Hochladen
+              <input id="upload" type="file" multiple hidden />
+            </label>
+            <button type="button" id="new-folder"
+              class="rounded-lg border border-cream/15 px-3 py-2 text-xs uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-flame hover:text-flame">
+              Neuer Ordner
+            </button>
+            <span class="text-xs text-cream/40">max. 4 MB pro Upload</span>
+            <p id="msg" hidden class="w-full text-xs"></p>
+          </div>
+        )}
+
+        {items.length === 0 ? (
+          <p class="mt-8 text-sm text-cream/40">{query ? 'Nichts gefunden.' : 'Dieser Ordner ist leer.'}</p>
+        ) : (
+          <ul class="mt-5 flex flex-col divide-y divide-cream/10 rounded-xl border border-cream/10 bg-ink-soft/50">
+            {items.map((it) => (
+              <li class="flex items-center gap-3 px-4 py-3">
+                <span class="w-6 shrink-0 text-center" aria-hidden="true">{icon(it)}</span>
+                <div class="min-w-0 flex-1">
+                  {it.isFolder ? (
+                    <a href={folderHref(it.id)} class="block truncate hover:text-flame">{it.name}</a>
+                  ) : canDownload(it.mimeType) ? (
+                    <a href={`/api/drive/file?id=${encodeURIComponent(it.id)}`} class="block truncate hover:text-flame" download>{it.name}</a>
+                  ) : (
+                    <span class="block truncate text-cream/60">{it.name}</span>
+                  )}
+                  <div class="text-xs text-cream/40">
+                    {it.kind} · {fmtDate(it.modifiedAt)}{it.size != null && ` · ${fmtSize(it.size)}`}
+                  </div>
+                </div>
+                {!it.isFolder && canDownload(it.mimeType) && (
+                  <a href={`/api/drive/file?id=${encodeURIComponent(it.id)}`} download
+                    class="shrink-0 rounded border border-cream/15 px-2 py-1 text-[10px] uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-flame hover:text-flame">
+                    Laden
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    )}
+  </section>
+</Layout>
+
+<script>
+  const tools = document.getElementById('tools');
+  if (tools) {
+    const folder = tools.dataset.folder!;
+    const max = Number(tools.dataset.max);
+    const msg = document.getElementById('msg') as HTMLElement;
+    const show = (t: string, ok = true) => {
+      msg.textContent = t;
+      msg.style.color = ok ? 'var(--color-teal)' : 'var(--color-flame)';
+      msg.hidden = false;
+    };
+
+    const input = document.getElementById('upload') as HTMLInputElement;
+    input.addEventListener('change', async () => {
+      const files = [...(input.files ?? [])];
+      if (!files.length) return;
+      if (files.reduce((n, f) => n + f.size, 0) > max) {
+        show('Zu groß – zusammen höchstens 4 MB. Größere Dateien bitte direkt in Google Drive hochladen.', false);
+        input.value = '';
+        return;
+      }
+      const fd = new FormData();
+      fd.append('folder', folder);
+      files.forEach((f) => fd.append('files', f));
+      show(`Lade ${files.length} Datei${files.length === 1 ? '' : 'en'} hoch …`);
+      const res = await fetch('/api/drive/upload', { method: 'POST', body: fd }).catch(() => null);
+      const data = await res?.json().catch(() => ({}));
+      if (res?.ok) location.reload();
+      else show(data?.error ?? 'Hochladen fehlgeschlagen.', false);
+      input.value = '';
+    });
+
+    document.getElementById('new-folder')?.addEventListener('click', async () => {
+      const name = prompt('Name des neuen Ordners:')?.trim();
+      if (!name) return;
+      const res = await fetch('/api/drive/folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parent: folder, name }),
+      }).catch(() => null);
+      const data = await res?.json().catch(() => ({}));
+      if (res?.ok) location.reload();
+      else show(data?.error ?? 'Ordner konnte nicht angelegt werden.', false);
+    });
+  }
+</script>

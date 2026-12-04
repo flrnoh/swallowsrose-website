@@ -8,8 +8,6 @@ import { canUseMailbox } from '../../lib/mailbox';
 import Layout from '../../layouts/Layout.astro';
 
 const user = Astro.locals.user!;
-// Link to the band's shared Google Drive (Belege, REs …). Env only, unset → tile hidden.
-const driveUrl = process.env.DRIVE_DOCS_URL?.trim() || '';
 const firstName = user.name?.split(' ')[0] ?? 'Crew';
 
 // Roadmap tiles — placeholders until each module lands.
@@ -135,18 +133,16 @@ const modules: { title: string; desc: string }[] = [];
       </a>
     )}
 
-    {driveUrl && (
+    {canUseMailbox(user) && (
       <a
-        href={driveUrl}
-        target="_blank"
-        rel="noopener"
-        class="mt-4 block rounded-xl border border-teal/40 bg-teal/10 p-5 transition-colors hover:border-teal"
+        href="/backend/dokumente"
+        class="mt-4 block rounded-xl border border-flame/40 bg-flame/10 p-5 transition-colors hover:border-flame"
       >
         <div class="flex items-center justify-between">
           <h2 class="text-2xl">Dokumente</h2>
-          <span class="text-xl text-teal">↗</span>
+          <span class="text-xl text-flame">→</span>
         </div>
-        <p class="mt-2 text-sm text-cream-soft">Band-Ablage in Google Drive: Rechnungen, Belege, Verträge</p>
+        <p class="mt-2 text-sm text-cream-soft">Google Drive der Band: Rechnungen, Belege, Verträge, ohne Google-Login</p>
       </a>
     )}
 

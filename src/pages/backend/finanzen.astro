@@ -17,7 +17,8 @@ import { listContacts } from '../../lib/contacts';
 import { listGigs, CONFIRMED_STATUSES } from '../../lib/events';
 
 const user = Astro.locals.user!;
-const driveUrl = process.env.DRIVE_DOCS_URL?.trim() || '';
+import { canUseMailbox } from '../../lib/mailbox';
+const showDocs = canUseMailbox(user);
 const entries = await listEntries();
 const memberCount = await getMemberCount();
 const sum = summarize(entries, memberCount);
@@ -450,10 +451,10 @@ const inputBase =
     <div class="mt-10">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-2xl">Buchungen</h2>
-        {driveUrl && (
-          <a href={driveUrl} target="_blank" rel="noopener"
+        {showDocs && (
+          <a href="/backend/dokumente"
             class="rounded-lg border border-teal/40 px-3 py-2 text-xs uppercase tracking-[0.15em] text-teal transition-colors hover:bg-teal/10">
-            Belege in Google Drive ↗
+            Belege in Dokumente →
           </a>
         )}
       </div>
