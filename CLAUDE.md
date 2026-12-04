@@ -203,6 +203,8 @@ Termine anlegen/bearbeiten/löschen. Kern: `src/lib/events.ts`, API
 - **iCal-Abo**: pro Mitglied ein geheimer Feed `/api/calendar/<token>.ics`
   (`src/lib/ical.ts`), zum Abonnieren in Apple/Google Kalender — one-way,
   aktualisiert sich automatisch (Frequenz bestimmt die Kalender-App).
+  Knopf „In Google Kalender abonnieren" (`calendar.google.com/calendar/render?cid=webcal://…`,
+  wie im GANG-Backend) — das ist unsere Google-Kalender-Integration, keine API nötig.
 - **Öffentlich**: Termine mit `isPublic` erscheinen im Website-Tourkalender
   (`/api/tour.json` → `Tour.astro` client-seitig, nur kommende **& bestätigte**).
 
@@ -240,6 +242,32 @@ Cascade-Delete am Event). **Alle Mitglieder** dürfen bearbeiten. Kern:
   im Browser öffnen — keine API, kein Egress, nichts gespeichert (spart das
   manuelle booking.com-Durchforsten). Gleiche Links auch auf den Tourplaner-Stopps.
 - Rein Backend, **nichts davon leakt auf die öffentliche Website**.
+
+### Bus-Planer (`/backend/bus`)
+
+Pro anstehendem **bestätigtem** Gig: Bus von der **Tanke** (gemietet) oder
+**Privat**, **angefragt** ja/nein, **verfügbar** ja/nein, plus Freitext (wer /
+welcher Bus). Ein Klick speichert (nochmal = leeren), Statuszeile je Gig.
+`bus_plan`-Tabelle (unique je `event_id`, Cascade-Delete), `src/lib/bus.ts`,
+API `/api/bus/save` (partielles Upsert, eingeloggt = erlaubt). Rein Backend.
+
+### Dokumente (`/backend/dokumente`)
+
+Google Drive des `info@`-Kontos im Backend, **ohne Google-Login** der Mitglieder:
+Ordner durchklicken („Meine Ablage" / „Für mich freigegeben"), Suche, Download,
+Upload (≤ 4 MB, Vercel-Limit) und „Neuer Ordner". Bewusst **kein**
+Löschen/Umbenennen/Verschieben — das bleibt in Drive. **Alle außer Aushilfen**
+(`canUseMailbox`). Kern `src/lib/drive.ts`, APIs `/api/drive/{file,upload,folder}`.
+- **Anmeldung**: dieselbe schlüssellose Kette wie das Postfach, ausgelagert nach
+  `src/lib/google-auth.ts` (`googleAccessToken(scope)`). Scope
+  `https://www.googleapis.com/auth/drive` muss in der Admin-Konsole (Domainweite
+  Delegierung) beim Dienstkonto `postfach-backend` **zusätzlich** zu `gmail.modify`
+  eingetragen sein — sonst zeigt die Seite „noch nicht freigeschaltet".
+- Downloads werden durchgereicht, immer als Anhang (`octet-stream`, nie auf unserer
+  Domain angezeigt). Google Docs → PDF, Tabellen → XLSX.
+- Lokal ohne Google-Env: Demo-Ordner; in Prod ohne Env: „nicht eingerichtet".
+- Datenschutz: alle Crew-Mitglieder sehen alles in der info@-Ablage → private
+  Steuerunterlagen gehören nicht dorthin.
 
 ### Verfügbarkeit (`/backend/verfuegbarkeit`)
 
@@ -280,8 +308,14 @@ buchen. Kern: `src/lib/finance.ts`, APIs `/api/finance/save` + `/api/finance/del
 - **Zahlungsart** (`method`): `sumup` (Default — die Band nutzt SumUp für
   Rechnungen & Merch), `bar`, `ueberweisung`, `sonstiges`. Die Übersicht zeigt
   „Einnahmen nach Zahlungsart" (SumUp-Abgleich).
+- **Kategorien** (`CATEGORIES`): Ausgaben u. a. „Bus & Tanken" (Wert `fahrt`),
+  „Übernachtung / Hotel" (`unterkunft`), „GEMA" (`gema`, auch als Einnahme) —
+  Werte bleiben stabil, nur Labels ändern (Altbuchungen!).
 - **Kassenstand** = Einnahmen − Ausgaben; **Gagen-Split** = Kassenstand ÷
   Mitgliederzahl (`getMemberCount()`), live auf der Seite.
+- **Auswertung**: Zeitraum (Jahr/Monat) + Kategorie filtern Summen,
+  Aufschlüsselung nach Kategorie und die Buchungsliste (rein clientseitig);
+  gefilterte Buchungen als CSV (Semikolon, Dezimalkomma → Excel/Steuer).
 - **Bulk-Import** („aus Tabelle einfügen"): Tab-getrennte Zeilen (Datum · Art ·
   Betrag · Bemerkung) einfügen → Vorschau (Kategorie wird aus „Art" erraten) →
   `/api/finance/import` (Batch, validiert atomar). So kommen echte Zahlen in die
@@ -305,11 +339,13 @@ erlaubt, sonst 403). **Alle Mitglieder** dürfen Rechnungen schreiben.
   (`2026-001`, Pflichtangabe).
 - **USt umschaltbar** je Rechnung (`taxMode`): `kleinunternehmer` (§19 UStG,
   keine USt + Hinweis) oder `regel` (USt ausgewiesen, 19 %/7 %). Default kommt aus
-  den Absender-Einstellungen — **Steuermodell ist mit Korbinian zu klären.**
+  den Absender-Einstellungen — geklärt: die Band ist **Kleinunternehmer (§19)**.
 - **PDF**: druckfertige A4-Ansicht `/backend/rechnungen/[id]` (helles Dokument,
   `window.print()` → als PDF speichern). Kein externer Dienst, egress-frei.
 - **„Als Einnahme buchen"**: legt aus einer Rechnung eine Einnahme im Kassenbuch
   an (`bookInvoiceAsIncome`, idempotent über `financeEntryId`), Status → „Bezahlt".
+- **Name**: Briefkopf zeigt `senderName` („Swallow's Rose GbR"), die Fußzeile den
+  vollen GbR-Namen mit allen Gesellschaftern (`legalName`) — schön und rechtssicher.
 - **Absenderdaten** (Bandanschrift, Steuernummer/USt-IdNr., IBAN, USt-Default)
   stehen in der Env-Var **`INVOICE_SETTINGS`** (JSON, **nur in Vercel** — dieses
   Repo ist public, keine Steuernummer/IBAN im Code). Fehlt sie, zeigt das PDF
@@ -361,6 +397,7 @@ Gmail-Anbindung `src/lib/mailbox-gmail.ts`, APIs `/api/mailbox/{action,send,atta
 - **Anmeldung ohne Schlüssel:** Vercel-OIDC-Token → Workload Identity Federation im
   Google-Projekt `swallows-rose-postfach` → Dienstkonto `postfach-backend` mit
   domainweiter Delegation (`gmail.modify`). Dienstkonto-Schlüssel sind per Richtlinie gesperrt.
+- Die Google-Anmeldung (Token-Kette) liegt in `src/lib/google-auth.ts`, geteilt mit Dokumente.
 - **Env (nur Production):** `GMAIL_SERVICE_ACCOUNT`, `GMAIL_WORKLOAD_PROVIDER`,
   optional `GMAIL_MAILBOX_USER`. Ohne die Werte: lokal
   Demo-Mails aus `src/lib/mailbox-demo.ts`, in Prod ein Hinweis „nicht eingerichtet".

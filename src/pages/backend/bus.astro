@@ -1,0 +1,163 @@
+---
+// Bus-Planer — pro bestätigtem Gig: Bus von der Tanke (gemietet) oder privat,
+// schon angefragt?, verfügbar? Ein Klick speichert (erneut klicken = leeren).
+// Any logged-in member may edit. Rein Backend, nichts leakt auf die Website.
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import { listUpcomingSheetGigs } from '../../lib/gigsheets';
+import { getBusPlansForEvents, BUS_SOURCES } from '../../lib/bus';
+
+const gigs = await listUpcomingSheetGigs();
+const plans = await getBusPlansForEvents(gigs.map((g) => g.id));
+const planBy = new Map(plans.map((p) => [p.eventId, p]));
+
+const tz = 'Europe/Berlin';
+const fmtDay = (d: Date) =>
+  new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: tz }).format(d);
+
+// Button groups: field → options. Same list drives server render + client.
+const GROUPS = [
+  { field: 'source', label: 'Von wem', options: BUS_SOURCES.map((s) => ({ value: s.value, label: s.label })) },
+  { field: 'requested', label: 'Angefragt', options: [{ value: 'ja', label: 'Ja' }, { value: 'nein', label: 'Nein' }] },
+  { field: 'available', label: 'Verfügbar', options: [{ value: 'ja', label: 'Ja' }, { value: 'nein', label: 'Nein' }] },
+] as const;
+
+const BTN = 'rounded-lg border px-3 py-1.5 text-sm font-display uppercase tracking-wide transition-colors';
+const ON = 'border-teal bg-teal text-ink';
+const ON_NO = 'border-flame bg-flame text-ink';
+const OFF = 'border-cream/20 text-cream-soft hover:border-teal hover:text-teal';
+const btnClass = (field: string, value: string, current: string | null | undefined) =>
+  `${BTN} ${current === value ? (value === 'nein' && field !== 'source' ? ON_NO : ON) : OFF}`;
+
+// Short status line so the list reads at a glance.
+function status(p: { source: string | null; requested: string | null; available: string | null } | undefined) {
+  if (p?.available === 'ja') return { text: 'Bus steht', cls: 'text-teal' };
+  if (p?.available === 'nein') return { text: 'Bus nicht frei – Alternative suchen', cls: 'text-flame' };
+  if (p?.requested === 'ja') return { text: 'Angefragt, Antwort offen', cls: 'text-cream-soft' };
+  return { text: 'Noch nicht angefragt', cls: 'text-flame' };
+}
+---
+
+<Layout title="Bus-Planer — Swallow's Rose Crew" chrome={false}>
+  <section class="mx-auto min-h-[100dvh] max-w-3xl px-6 py-16">
+    <a href="/backend" class="mb-8 inline-block text-xs uppercase tracking-[0.2em] text-cream-soft transition-colors hover:text-flame">
+      ← Crew-Bereich
+    </a>
+
+    <p class="mb-2 text-xs uppercase tracking-[0.3em] text-flame">Logistik</p>
+    <h1 class="text-5xl">Bus-Planer</h1>
+    <p class="mt-3 text-sm text-cream-soft">
+      Pro anstehendem Gig: Bus von der Tanke oder privat, schon angefragt, verfügbar. Ein Klick speichert,
+      nochmal klicken setzt zurück.
+    </p>
+
+    {gigs.length === 0 && <p class="mt-10 text-sm text-cream/40">Keine anstehenden bestätigten Gigs.</p>}
+
+    <div class="mt-10 flex flex-col gap-4">
+      {gigs.map((g) => {
+        const p = planBy.get(g.id);
+        const st = status(p);
+        return (
+          <div class="rounded-xl border border-cream/10 bg-ink-soft/50 p-5" data-bus data-id={g.id}
+            data-source={p?.source ?? ''} data-requested={p?.requested ?? ''} data-available={p?.available ?? ''}>
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="min-w-0">
+                <h2 class="text-2xl leading-tight">{g.title}</h2>
+                <p class="text-sm text-cream-soft">
+                  {fmtDay(g.startAt)}{(g.city || g.location) && ` · ${[g.city, g.location].filter(Boolean).join(', ')}`}
+                </p>
+              </div>
+              <span data-status class={`text-xs uppercase tracking-[0.15em] ${st.cls}`}>{st.text}</span>
+            </div>
+
+            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {GROUPS.map((grp) => (
+                <div>
+                  <div class="mb-1 text-[10px] uppercase tracking-[0.2em] text-cream/40">{grp.label}</div>
+                  <div class="flex gap-2">
+                    {grp.options.map((o) => (
+                      <button type="button" data-field={grp.field} data-value={o.value}
+                        class={btnClass(grp.field, o.value, p?.[grp.field])}>{o.label}</button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <input data-notes value={p?.notes ?? ''} maxlength="500" autocomplete="off"
+              placeholder="Wer / welcher Bus / Abholung (optional)"
+              class="mt-3 w-full rounded-lg border border-cream/15 bg-ink px-4 py-2.5 text-sm text-cream outline-none placeholder:text-cream/30 focus:border-flame" />
+            <p data-msg hidden class="mt-2 text-xs"></p>
+          </div>
+        );
+      })}
+    </div>
+  </section>
+</Layout>
+
+<script>
+  // Keep in sync with the frontmatter class constants.
+  const BTN = 'rounded-lg border px-3 py-1.5 text-sm font-display uppercase tracking-wide transition-colors';
+  const ON = 'border-teal bg-teal text-ink';
+  const ON_NO = 'border-flame bg-flame text-ink';
+  const OFF = 'border-cream/20 text-cream-soft hover:border-teal hover:text-teal';
+
+  function statusOf(d: DOMStringMap) {
+    if (d.available === 'ja') return ['Bus steht', 'text-teal'];
+    if (d.available === 'nein') return ['Bus nicht frei – Alternative suchen', 'text-flame'];
+    if (d.requested === 'ja') return ['Angefragt, Antwort offen', 'text-cream-soft'];
+    return ['Noch nicht angefragt', 'text-flame'];
+  }
+
+  async function save(card: HTMLElement, patch: Record<string, string>) {
+    const msg = card.querySelector('[data-msg]') as HTMLElement;
+    const res = await fetch('/api/bus/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventId: card.dataset.id, ...patch }),
+    }).catch(() => null);
+    if (res?.ok) {
+      msg.hidden = true;
+      return true;
+    }
+    msg.textContent = 'Speichern fehlgeschlagen – bitte nochmal.';
+    msg.style.color = 'var(--color-flame)';
+    msg.hidden = false;
+    return false;
+  }
+
+  function paint(card: HTMLElement) {
+    card.querySelectorAll<HTMLButtonElement>('[data-field]').forEach((b) => {
+      const field = b.dataset.field!;
+      const on = card.dataset[field] === b.dataset.value;
+      b.className = `${BTN} ${on ? (b.dataset.value === 'nein' && field !== 'source' ? ON_NO : ON) : OFF}`;
+    });
+    const [text, cls] = statusOf(card.dataset);
+    const st = card.querySelector('[data-status]') as HTMLElement;
+    st.textContent = text;
+    st.className = `text-xs uppercase tracking-[0.15em] ${cls}`;
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-bus]').forEach((card) => {
+    card.querySelectorAll<HTMLButtonElement>('[data-field]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const field = b.dataset.field!;
+        const before = card.dataset[field] ?? '';
+        const next = before === b.dataset.value ? '' : b.dataset.value!;
+        card.dataset[field] = next;
+        paint(card);
+        if (!(await save(card, { [field]: next }))) {
+          card.dataset[field] = before;
+          paint(card);
+        }
+      });
+    });
+    const notes = card.querySelector('[data-notes]') as HTMLInputElement;
+    let saved = notes.value;
+    notes.addEventListener('change', async () => {
+      if (notes.value === saved) return;
+      if (await save(card, { notes: notes.value })) saved = notes.value;
+    });
+  });
+</script>
