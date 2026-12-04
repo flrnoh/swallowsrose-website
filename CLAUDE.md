@@ -243,6 +243,20 @@ Cascade-Delete am Event). **Alle Mitglieder** dürfen bearbeiten. Kern:
   manuelle booking.com-Durchforsten). Gleiche Links auch auf den Tourplaner-Stopps.
 - Rein Backend, **nichts davon leakt auf die öffentliche Website**.
 
+### Bus-Planer (`/backend/bus`)
+
+Pro anstehendem **bestätigtem** Gig: Bus von der **Tanke** (gemietet) oder
+**Privat**, **angefragt** ja/nein, **verfügbar** ja/nein, plus Freitext (wer /
+welcher Bus). Ein Klick speichert (nochmal = leeren), Statuszeile je Gig.
+`bus_plan`-Tabelle (unique je `event_id`, Cascade-Delete), `src/lib/bus.ts`,
+API `/api/bus/save` (partielles Upsert, eingeloggt = erlaubt). Rein Backend.
+
+### Dokumente (Google Drive)
+
+Kein Upload bei uns — die Ablage bleibt im Google Drive der Band. Env-Var
+**`DRIVE_DOCS_URL`** (Ordner-Link) blendet eine „Dokumente"-Kachel im Crew-Bereich
+und „Belege in Google Drive" auf `/backend/finanzen` ein; leer = ausgeblendet.
+
 ### Verfügbarkeit (`/backend/verfuegbarkeit`)
 
 Ampel pro anstehendem Termin (`listUpcomingEvents()` = kommende echte Events).
@@ -313,11 +327,13 @@ erlaubt, sonst 403). **Alle Mitglieder** dürfen Rechnungen schreiben.
   (`2026-001`, Pflichtangabe).
 - **USt umschaltbar** je Rechnung (`taxMode`): `kleinunternehmer` (§19 UStG,
   keine USt + Hinweis) oder `regel` (USt ausgewiesen, 19 %/7 %). Default kommt aus
-  den Absender-Einstellungen — **Steuermodell ist mit Korbinian zu klären.**
+  den Absender-Einstellungen — geklärt: die Band ist **Kleinunternehmer (§19)**.
 - **PDF**: druckfertige A4-Ansicht `/backend/rechnungen/[id]` (helles Dokument,
   `window.print()` → als PDF speichern). Kein externer Dienst, egress-frei.
 - **„Als Einnahme buchen"**: legt aus einer Rechnung eine Einnahme im Kassenbuch
   an (`bookInvoiceAsIncome`, idempotent über `financeEntryId`), Status → „Bezahlt".
+- **Name**: Briefkopf zeigt `senderName` („Swallow's Rose GbR"), die Fußzeile den
+  vollen GbR-Namen mit allen Gesellschaftern (`legalName`) — schön und rechtssicher.
 - **Absenderdaten** (Bandanschrift, Steuernummer/USt-IdNr., IBAN, USt-Default)
   stehen in der Env-Var **`INVOICE_SETTINGS`** (JSON, **nur in Vercel** — dieses
   Repo ist public, keine Steuernummer/IBAN im Code). Fehlt sie, zeigt das PDF

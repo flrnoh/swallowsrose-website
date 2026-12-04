@@ -17,6 +17,7 @@ import { listContacts } from '../../lib/contacts';
 import { listGigs, CONFIRMED_STATUSES } from '../../lib/events';
 
 const user = Astro.locals.user!;
+const driveUrl = process.env.DRIVE_DOCS_URL?.trim() || '';
 const entries = await listEntries();
 const memberCount = await getMemberCount();
 const sum = summarize(entries, memberCount);
@@ -447,7 +448,15 @@ const inputBase =
 
     <!-- Ledger -->
     <div class="mt-10">
-      <h2 class="text-2xl">Buchungen</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-2xl">Buchungen</h2>
+        {driveUrl && (
+          <a href={driveUrl} target="_blank" rel="noopener"
+            class="rounded-lg border border-teal/40 px-3 py-2 text-xs uppercase tracking-[0.15em] text-teal transition-colors hover:bg-teal/10">
+            Belege in Google Drive ↗
+          </a>
+        )}
+      </div>
       {entries.length === 0 && <p class="mt-3 text-sm text-cream/40">Noch keine Buchungen — leg oben die erste an.</p>}
       <ul class="mt-4 flex flex-col gap-2">
         {entries.map((e) => (

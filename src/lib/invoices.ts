@@ -45,7 +45,8 @@ export async function requireUser(headers: Headers) {
 // CREW_MEMBERS/CREW_CONTACTS. Korbinian fills it in Vercel; until then the dev
 // fallback below is used and flagged as a placeholder in the UI.
 export type InvoiceSettings = {
-  senderName: string; // legal issuer (GbR/person) — appears as the sender
+  senderName: string; // display name on the letterhead (e.g. "Swallow's Rose GbR")
+  legalName: string; // full registered name (GbR with all partners) — printed in the footer
   senderLines: string[]; // address lines (street, "PLZ Ort")
   taxNumber: string; // Steuernummer (Pflicht, wenn keine USt-IdNr.)
   vatId: string; // USt-IdNr. (bei Regelbesteuerung)
@@ -67,6 +68,7 @@ export type InvoiceSettings = {
 // Harmless dev placeholder. In prod INVOICE_SETTINGS overrides ALL of this.
 const PLACEHOLDER_SETTINGS: InvoiceSettings = {
   senderName: "Swallow's Rose",
+  legalName: '',
   senderLines: ['— Absenderadresse fehlt —', 'PLZ Ort'],
   taxNumber: '—',
   vatId: '',

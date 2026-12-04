@@ -249,7 +249,7 @@ const showWebsite = !!siteHost && siteHost !== emailDomain;
         )}
 
         <div class="foot">
-          <span><b>{s.senderName}</b></span>
+          <span><b>{s.legalName || s.senderName}</b></span>
           {s.taxNumber && s.taxNumber !== '—' && <span>Steuer-Nr. {s.taxNumber}</span>}
           {s.vatId && <span>USt-IdNr. {s.vatId}</span>}
           {s.email && <span>{s.email}</span>}

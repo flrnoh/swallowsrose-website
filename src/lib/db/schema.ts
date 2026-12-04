@@ -116,6 +116,22 @@ export const availability = pgTable(
   (t) => [unique().on(t.eventId, t.userId)],
 );
 
+// Bus planning per confirmed gig: where the van comes from (rented at the
+// petrol station / a member's own), whether it was requested and whether it's
+// free. One optional row per event; 'ja'/'nein' text so "not set" stays null.
+export const busPlan = pgTable('bus_plan', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id')
+    .notNull()
+    .unique()
+    .references(() => event.id, { onDelete: 'cascade' }),
+  source: text('source'), // 'tanke' | 'privat'
+  requested: text('requested'), // 'ja' | 'nein'
+  available: text('available'), // 'ja' | 'nein'
+  notes: text('notes'), // wer / welcher Bus / Abholung …
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
 // Day sheet for a confirmed gig — the load-in/schedule/logistics info the band
 // needs on show day. One optional sheet per event (unique eventId).
 export const gigSheet = pgTable('gig_sheet', {
@@ -283,6 +299,7 @@ export const schema = {
   event,
   availability,
   gigSheet,
+  busPlan,
   song,
   setlist,
   setlistItem,
