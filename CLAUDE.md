@@ -190,7 +190,8 @@ in der DB). Lokal ohne `CREW_MEMBERS` greift ein harmloser Dev-Fallback.
 **Prod-Env (Vercel):** `DATABASE_URL` (Neon-Integration), `BETTER_AUTH_SECRET`,
 `BETTER_AUTH_URL=https://swallowsrose.com`, `BREVO_SMTP_HOST/USER/PASS`,
 `MAIL_FROM` (in Brevo verifizierter Absender), `CREW_MEMBERS`, `CREW_CONTACTS`,
-`INVOICE_SETTINGS` (Rechnungs-Absenderdaten), `GMAIL_SERVICE_ACCOUNT` + `GMAIL_WORKLOAD_PROVIDER` (Postfach). Vorlage: `.env.example`.
+`INVOICE_SETTINGS` (Rechnungs-Absenderdaten), `GMAIL_SERVICE_ACCOUNT` + `GMAIL_WORKLOAD_PROVIDER` (Postfach),
+`WEBDE_IMAP_PASSWORD` + `CRON_SECRET` (web.de-Abgleich). Vorlage: `.env.example`.
 
 **Schema ändern:** `src/lib/db/schema.ts` → `npm run db:generate`
 (neue SQL-Migration) → `npm run db:setup`.
@@ -398,6 +399,18 @@ Gmail-Anbindung `src/lib/mailbox-gmail.ts`, APIs `/api/mailbox/{action,send,atta
   Google-Projekt `swallows-rose-postfach` → Dienstkonto `postfach-backend` mit
   domainweiter Delegation (`gmail.modify`). Dienstkonto-Schlüssel sind per Richtlinie gesperrt.
 - Die Google-Anmeldung (Token-Kette) liegt in `src/lib/google-auth.ts`, geteilt mit Dokumente.
+- **web.de-Abgleich** (`src/lib/mailbox-webde.ts`): Die Weiterleitung web.de → booking@
+  kann scheitern (Google lehnt ab, die Fehlermeldung landet ungelesen bei web.de). Deshalb
+  liest das Backend `swallowsrose@web.de` zusätzlich per IMAP und importiert jede Mail, die
+  Gmail noch nicht hat (Abgleich über Message-ID), ungelesen in den Gmail-Posteingang
+  (Header `X-Swallowsrose-Rescued`). Fehlermeldungen („konnte nicht zugestellt werden")
+  landen in `mail_bounce` und erscheinen als roter Hinweis im Postfach und auf der
+  Crew-Startseite, bis jemand „Gesehen" klickt; steckt die Originalmail drin, wird sie mit
+  geholt. Läuft beim Öffnen des Backends (höchstens alle 5 Min, `mail_sync`) und täglich per
+  Cron (`vercel.json` → `/api/mailbox/webde`, `CRON_SECRET`). Erstlauf: letzte 30 Tage.
+  Papierkorb nur auf Fehlermeldungen, Gesendet/Entwürfe nie. Env (nur Vercel):
+  `WEBDE_IMAP_PASSWORD` (+ optional `WEBDE_IMAP_USER`/`_HOST`); IMAP in web.de einschalten.
+  Klappt die Anmeldung nicht, steht das als Fehler im Postfach (kein stilles Versagen).
 - **Env (nur Production):** `GMAIL_SERVICE_ACCOUNT`, `GMAIL_WORKLOAD_PROVIDER`,
   optional `GMAIL_MAILBOX_USER`. Ohne die Werte: lokal
   Demo-Mails aus `src/lib/mailbox-demo.ts`, in Prod ein Hinweis „nicht eingerichtet".

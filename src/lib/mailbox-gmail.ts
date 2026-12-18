@@ -231,3 +231,46 @@ export const gmailTransport: MailTransport = {
     return data ? Buffer.from(data.data, 'base64url') : null;
   },
 };
+
+// — web.de rescue (src/lib/mailbox-webde.ts) —
+
+/** True if Gmail already holds a message with this Message-ID (any folder). */
+export async function gmailHasMessage(rfcId: string) {
+  const id = rfcId.trim().replace(/^<|>$/g, '');
+  if (!id) return false;
+  const params = new URLSearchParams({ q: `rfc822msgid:${id}`, includeSpamTrash: 'true', maxResults: '1' });
+  const list = await api<{ messages?: { id: string }[] }>(`/messages?${params}`);
+  return (list?.messages?.length ?? 0) > 0;
+}
+
+/**
+ * Copies a raw mail into the Gmail inbox as unread. Gmail's spam filter still
+ * runs, so junk lands in Spam. The extra header keeps it in the crew's view
+ * (SCOPE_HEADERS) and marks where it came from.
+ */
+export async function gmailImport(raw: Buffer) {
+  const marked = Buffer.concat([
+    Buffer.from(`X-Forwarded-To: ${WEBDE_ADDRESS}\r\nX-Swallowsrose-Rescued: web.de\r\n`),
+    raw,
+  ]);
+  const boundary = `srb-${crypto.randomUUID()}`;
+  const body = Buffer.concat([
+    Buffer.from(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        JSON.stringify({ labelIds: ['INBOX', 'UNREAD'] }) +
+        `\r\n--${boundary}\r\nContent-Type: message/rfc822\r\n\r\n`,
+    ),
+    marked,
+    Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  const params = new URLSearchParams({ uploadType: 'multipart', internalDateSource: 'dateHeader' });
+  const res = await fetch(`https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/import?${params}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${await accessToken()}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body,
+  });
+  if (!res.ok) throw new Error(`Gmail-Import fehlgeschlagen (${res.status})`);
+}
