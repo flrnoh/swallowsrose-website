@@ -185,7 +185,7 @@ DB-Fehler brechen den (statischen) Site-Deploy nicht.
 `CREW_MEMBERS` (NICHT im Repo — public!). Format:
 `[{"name":"Dominik","email":"…","role":"member","instrument":"Vocals"}]`.
 Beim nächsten Deploy wird abgeglichen (additiv/idempotent; Entfernen = manuell
-über `/backend/crew`, dort lädt man auch neue Mitglieder ein). Lokal ohne
+über `/backend/mitglieder`, dort lädt man auch neue Mitglieder ein). Lokal ohne
 `CREW_MEMBERS` greift ein harmloser Dev-Fallback, auf Vercel nie (Previews nutzen
 dieselbe Datenbank wie die Live-Seite).
 
