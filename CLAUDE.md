@@ -209,6 +209,7 @@ Termine anlegen/bearbeiten/löschen. Kern: `src/lib/events.ts`, API
   wie im GANG-Backend) — das ist unsere Google-Kalender-Integration, keine API nötig.
 - **Öffentlich**: Termine mit `isPublic` erscheinen im Website-Tourkalender
   (`/api/tour.json` → `Tour.astro` client-seitig, nur kommende **& bestätigte**).
+  Notizen, Gage und Kontaktdaten sind intern und gehören nie in `tour.json`.
 
 ### Gig-Pipeline (`/backend/gigs`)
 

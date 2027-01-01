@@ -18,7 +18,6 @@ export const GET: APIRoute = async () => {
     city: e.city ?? '',
     venue: e.location ?? '',
     ticketUrl: e.ticketUrl ?? '',
-    note: e.notes ?? '',
   }));
 
   return new Response(JSON.stringify({ dates }), {
