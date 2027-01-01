@@ -8,7 +8,6 @@
 import { migrate as migrateNeon } from 'drizzle-orm/neon-http/migrator';
 import { db, usingPglite } from '../src/lib/db/index.ts';
 import { seedMembers } from './seed-members.ts';
-import { seedTourDates } from './seed-tourdates.ts';
 import { seedSetlistData } from './seed-songs.ts';
 import { seedContacts } from './seed-contacts.ts';
 
@@ -20,7 +19,6 @@ async function main() {
   await migrateNeon(db as never, { migrationsFolder: './drizzle' });
   console.log('[deploy-setup] ✓ Neon-Schema aktuell.');
   await seedMembers();
-  await seedTourDates();
   await seedSetlistData();
   await seedContacts();
 }

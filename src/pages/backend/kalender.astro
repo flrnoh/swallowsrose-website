@@ -5,6 +5,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 import { gcalConfigured } from '../../lib/gcal';
+import { dayOf, today } from '../../lib/dates';
 import { listCalendarEvents, getOrCreateIcalToken, EVENT_TYPES } from '../../lib/events';
 
 const user = Astro.locals.user!;
@@ -28,13 +29,24 @@ const monthKey = (d: Date) =>
 const typeLabel: Record<string, string> = { gig: 'Gig', probe: 'Probe', sonstiges: 'Termin' };
 
 // Group the (already date-sorted) events by month for the agenda.
-const groups: { label: string; items: typeof events }[] = [];
-for (const e of events) {
-  const label = monthKey(e.startAt);
-  const g = groups.at(-1);
-  if (g && g.label === label) g.items.push(e);
-  else groups.push({ label, items: [e] });
-}
+const byMonth = (list: typeof events) => {
+  const groups: { label: string; items: typeof events }[] = [];
+  for (const e of list) {
+    const label = monthKey(e.startAt);
+    const g = groups.at(-1);
+    if (g && g.label === label) g.items.push(e);
+    else groups.push({ label, items: [e] });
+  }
+  return groups;
+};
+const isPast = (e: (typeof events)[number]) => dayOf(e.endAt ?? e.startAt) < today();
+const upcoming = events.filter((e) => !isPast(e));
+const past = events.filter(isPast).reverse();
+// Past dates stay reachable, but folded away below the upcoming ones.
+const sections = [
+  { past: false, groups: byMonth(upcoming) },
+  { past: true, groups: byMonth(past) },
+];
 
 // Serialised for the client (edit prefill). Dates as ISO.
 const clientEvents = events.map((e) => ({
@@ -104,8 +116,35 @@ const clientEvents = events.map((e) => ({
             <button id="gcal-sync" class="rounded-lg border border-cream/15 px-4 py-2 text-xs uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-teal hover:text-teal disabled:opacity-50">
               Alle kommenden Gigs abgleichen
             </button>
+            <button id="gcal-load" class="rounded-lg border border-teal/50 px-4 py-2 text-xs uppercase tracking-[0.15em] text-teal transition-colors hover:bg-teal/10 disabled:opacity-50">
+              Termine aus Google holen
+            </button>
             <p id="gcal-msg" role="status" class="whitespace-pre-line text-sm text-teal"></p>
           </div>
+          <form id="gcal-import" hidden class="mt-5 border-t border-cream/10 pt-5">
+            <p class="text-sm text-cream-soft">
+              Diese Termine stehen nur in Google. Hak die Gigs an, sie werden als bestätigt übernommen.
+              „Website" zeigt sie zusätzlich öffentlich im Tourkalender. Titel, Venue und Stadt vorher kurz prüfen.
+            </p>
+            <ul id="gcal-list" class="mt-4 flex flex-col gap-3"></ul>
+            <button type="submit" class="mt-4 rounded-lg bg-teal px-4 py-2 font-display text-base uppercase tracking-wide text-ink transition-opacity hover:opacity-90 disabled:opacity-50">
+              Ausgewählte übernehmen
+            </button>
+          </form>
+          <template id="gcal-row">
+            <li class="rounded-lg border border-cream/10 bg-ink p-3">
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                <label class="flex items-center gap-2 text-cream"><input type="checkbox" name="pick" class="accent-teal" /> <span data-day></span></label>
+                <label class="flex items-center gap-2 text-cream-soft"><input type="checkbox" name="public" class="accent-flame" /> Website</label>
+              </div>
+              <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[['title', 'Titel'], ['venue', 'Venue'], ['city', 'Stadt']].map(([name, label]) => (
+                  <input name={name} placeholder={label} aria-label={label} autocomplete="off"
+                    class="min-w-0 rounded-lg border border-cream/15 bg-ink px-3 py-2 text-sm text-cream outline-none placeholder:text-cream/30 focus:border-teal" />
+                ))}
+              </div>
+            </li>
+          </template>
         </>
       ) : (
         <p class="mt-2 text-sm text-cream-soft">Noch nicht eingerichtet. Sobald der Kalender verbunden ist, landen bestätigte Gigs dort automatisch.</p>
@@ -160,10 +199,10 @@ const clientEvents = events.map((e) => ({
 
     <!-- Agenda -->
     <div class="mt-10">
-      <h2 class="mb-4 text-2xl">Termine ({events.length})</h2>
-      {events.length === 0 && <p class="text-sm text-cream/40">Noch keine Termine — leg oben den ersten an.</p>}
-      {
-        groups.map((g) => (
+      <h2 class="mb-4 text-2xl">Kommende Termine ({upcoming.length})</h2>
+      {upcoming.length === 0 && <p class="mb-6 text-sm text-cream/40">Keine kommenden Termine. Leg oben einen an oder hol sie aus Google.</p>}
+      {sections.map((s) => {
+        const list = s.groups.map((g) => (
           <div class="mb-6">
             <p class="mb-2 text-xs uppercase tracking-[0.2em] text-cream/40">{g.label}</p>
             <ul class="flex flex-col gap-2">
@@ -191,8 +230,15 @@ const clientEvents = events.map((e) => ({
               ))}
             </ul>
           </div>
-        ))
-      }
+        ));
+        if (!s.past) return list;
+        return past.length > 0 && (
+          <details class="mt-10">
+            <summary class="cursor-pointer text-sm text-cream-soft hover:text-flame">Vergangene Termine ({past.length})</summary>
+            <div class="mt-4 opacity-70">{list}</div>
+          </details>
+        );
+      })}
     </div>
   </section>
 
@@ -331,6 +377,61 @@ const clientEvents = events.map((e) => ({
       ? `${data.synced} Gigs eingetragen oder aktualisiert${data.removed ? `, ${data.removed} entfernt` : ''}.` +
         (data.duplicates.length ? `\nVermutlich doppelt, den alten Eintrag bitte in Google löschen:\n${data.duplicates.join('\n')}` : '')
       : (data.error ?? 'Abgleich fehlgeschlagen.');
+  });
+
+  // Termine aus Google holen
+  const importForm = document.getElementById('gcal-import') as HTMLFormElement | null;
+  document.getElementById('gcal-load')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const out = $('gcal-msg');
+    btn.disabled = true;
+    out.textContent = 'Lädt …';
+    const res = await fetch('/api/events/gcal-import').catch(() => null);
+    const data = await res?.json().catch(() => null);
+    btn.disabled = false;
+    out.style.color = res?.ok ? 'var(--color-teal)' : 'var(--color-flame)';
+    importForm!.hidden = true;
+    if (!res?.ok) return void (out.textContent = data?.error ?? 'Laden fehlgeschlagen.');
+    out.textContent = data.items.length ? '' : 'In Google steht nichts Neues.';
+    const fmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+    $('gcal-list').replaceChildren(
+      ...data.items.map((item: Record<string, string>) => {
+        const li = ($('gcal-row') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
+        li.dataset.id = item.id;
+        li.querySelector('[data-day]')!.textContent = fmt.format(new Date(`${item.day}T12:00:00Z`));
+        for (const n of ['title', 'venue', 'city']) li.querySelector<HTMLInputElement>(`[name=${n}]`)!.value = item[n];
+        return li;
+      }),
+    );
+    importForm!.hidden = !data.items.length;
+  });
+  importForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('gcal-msg');
+    const field = (li: Element, n: string) => li.querySelector<HTMLInputElement>(`[name=${n}]`)!;
+    const items = [...importForm.querySelectorAll<HTMLElement>('li')]
+      .filter((li) => field(li, 'pick').checked)
+      .map((li) => ({
+        id: li.dataset.id,
+        title: field(li, 'title').value,
+        venue: field(li, 'venue').value,
+        city: field(li, 'city').value,
+        isPublic: field(li, 'public').checked,
+      }));
+    if (!items.length) return alert('Bitte mindestens einen Termin anhaken.');
+    const btn = importForm.querySelector('button')!;
+    btn.disabled = true;
+    btn.textContent = 'Übernimmt …';
+    const { ok, data } = await post('/api/events/gcal-import', { items });
+    if (ok) {
+      if (data.calendarWarning) alert(data.calendarWarning);
+      location.reload();
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Ausgewählte übernehmen';
+      out.style.color = 'var(--color-flame)';
+      out.textContent = data.error ?? 'Übernehmen fehlgeschlagen.';
+    }
   });
 
   // Feed-URL kopieren

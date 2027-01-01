@@ -29,7 +29,7 @@ Alle anpassbaren Inhalte liegen zentral unter `src/data/`. Such im Code nach
 | Social-Links     | `src/data/site.ts` (`links`)           | Instagram, YouTube, Apple Music (TODO), Shop, Bandcamp.                |
 | Spotify-Embed    | `src/data/site.ts` (`spotifyEmbedSrc`) | Aktuell verdrahtet auf Artist-ID `6tJMwSfznqmbuudBww2qUw`.             |
 | Bandmitglieder   | `src/data/site.ts` (`members`)         | Reihenfolge + Fotos (`/public/img/band/<name>.jpg`).                   |
-| Tourdaten        | `src/data/site.ts` (`tourDates`)       | 12 echte Daten gepflegt. Ticket-URLs ergänzen, sobald verfügbar (leerer String → "Bald"). Leeres Array → "Dates announced soon". |
+| Tourdaten        | Crew-Kalender `/backend/kalender`       | Termin anlegen oder aus Google holen und „Öffentlich" ankreuzen. Ohne Ticket-Link → "Bald". |
 | Bandtext DE/EN   | `src/data/copy.ts` (`about`)           | EN-Version durch die offizielle englische Fassung ersetzen.            |
 | Site-URL         | `astro.config.mjs` (`SITE`)            | Aktuell auf `swallowsrose-website.vercel.app` gesetzt; auf Custom-Domain wechseln, sobald gebunden. |
 
