@@ -291,6 +291,31 @@ export const mailThread = pgTable('mail_thread', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
+// web.de rescue sync (src/lib/mailbox-webde.ts): how far each IMAP folder of
+// swallowsrose@web.de has been read. folder '__run' holds the last run and its error.
+export const mailSync = pgTable('mail_sync', {
+  folder: text('folder').primaryKey(),
+  uidValidity: text('uid_validity'),
+  lastUid: integer('last_uid').notNull().default(0),
+  syncedAt: timestamp('synced_at').notNull().defaultNow(),
+  lastError: text('last_error'),
+});
+
+// Delivery failures found in the web.de mailbox ("konnte nicht zugestellt
+// werden"), shown as a warning in the backend until someone ticks them off.
+export const mailBounce = pgTable('mail_bounce', {
+  id: text('id').primaryKey(),
+  receivedAt: timestamp('received_at').notNull(),
+  recipient: text('recipient'),
+  reason: text('reason'),
+  originalFrom: text('original_from'),
+  originalSubject: text('original_subject'),
+  // true = the original mail was copied into the Gmail inbox.
+  rescued: boolean('rescued').notNull().default(false),
+  dismissedAt: timestamp('dismissed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
 export const schema = {
   user,
   session,
@@ -308,4 +333,6 @@ export const schema = {
   invoice,
   invoiceItem,
   mailThread,
+  mailSync,
+  mailBounce,
 };
