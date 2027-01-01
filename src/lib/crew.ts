@@ -21,6 +21,7 @@ export type MemberRow = {
   email: string;
   role: string;
   instrument: string | null;
+  sharesFee: boolean;
   active: boolean;
 };
 
@@ -40,6 +41,7 @@ export async function listMembers(): Promise<MemberRow[]> {
       email: schema.user.email,
       role: schema.user.role,
       instrument: schema.user.instrument,
+      sharesFee: schema.user.sharesFee,
       emailVerified: schema.user.emailVerified,
     })
     .from(schema.user)
@@ -82,6 +84,10 @@ export async function inviteMember(
   if (!res.ok) {
     throw new Error(`magic-link send failed: ${res.status} ${await res.text().catch(() => '')}`);
   }
+}
+
+export async function setSharesFee(userId: string, sharesFee: boolean) {
+  await db.update(schema.user).set({ sharesFee, updatedAt: new Date() }).where(eq(schema.user.id, userId));
 }
 
 export async function setRole(userId: string, role: Role) {

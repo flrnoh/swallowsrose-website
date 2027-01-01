@@ -1,7 +1,7 @@
 // Band finances — a shared ledger of income (gigs, merch, invoices) and
 // expenses. Any logged-in member may edit. Powers /backend/finanzen and the
 // /api/finance/* endpoints. Amounts are whole cents; `kind` carries the sign.
-import { desc, eq, sql } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db, schema } from './db';
 
@@ -123,9 +123,14 @@ export async function deleteEntry(id: string) {
 }
 
 /** Number of band members — the split divisor for the Gagen-Split. */
-export async function getMemberCount() {
-  const [row] = await db.select({ n: sql<number>`count(*)` }).from(schema.user);
-  return Math.max(1, Number(row?.n ?? 1));
+/** Names of everyone who gets a share of the Gagen-Split (set on /backend/mitglieder). */
+export async function listSplitNames() {
+  const rows = await db
+    .select({ name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.sharesFee, true))
+    .orderBy(asc(schema.user.name));
+  return rows.map((r) => r.name);
 }
 
 export type FinanceSummary = {
@@ -157,7 +162,7 @@ export function summarize(entries: Awaited<ReturnType<typeof listEntries>>, memb
     expenseCents,
     balanceCents,
     memberCount,
-    perMemberCents: Math.round(balanceCents / memberCount),
+    perMemberCents: memberCount ? Math.round(balanceCents / memberCount) : 0,
     incomeByMethod: [...byMethod.entries()]
       .map(([method, cents]) => ({ method, label: methodLabel(method) || 'Sonstiges', cents }))
       .sort((a, b) => b.cents - a.cents),

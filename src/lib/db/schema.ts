@@ -19,6 +19,8 @@ export const user = pgTable('user', {
   // 'bandleader' | 'member' | 'sub'  (Rollen-Rechte kommen später drauf)
   role: text('role').notNull().default('member'),
   instrument: text('instrument'),
+  // Gets a share of the Gagen-Split (management and stand-ins usually don't).
+  sharesFee: boolean('shares_fee').notNull().default(false),
   // Invite bookkeeping: set when we seed/invite; activatedAt on first login.
   invitedAt: timestamp('invited_at'),
   activatedAt: timestamp('activated_at'),

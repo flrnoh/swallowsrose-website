@@ -350,7 +350,8 @@ buchen. Kern: `src/lib/finance.ts`, APIs `/api/finance/save` + `/api/finance/del
   „Übernachtung / Hotel" (`unterkunft`), „GEMA" (`gema`, auch als Einnahme) —
   Werte bleiben stabil, nur Labels ändern (Altbuchungen!).
 - **Kassenstand** = Einnahmen − Ausgaben; **Gagen-Split** = Kassenstand ÷
-  Mitgliederzahl (`getMemberCount()`), live auf der Seite.
+  alle mit Häkchen „Gagen-Split“ auf `/backend/mitglieder` (`user.sharesFee`, Standard aus;
+  Management und Aushilfen zählen nicht mit).
 - **Auswertung**: Zeitraum (Jahr/Monat) + Kategorie filtern Summen,
   Aufschlüsselung nach Kategorie und die Buchungsliste (rein clientseitig);
   gefilterte Buchungen als CSV (Semikolon, Dezimalkomma → Excel/Steuer).
