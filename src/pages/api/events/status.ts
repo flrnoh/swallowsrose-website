@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { requireUser, setStatus, STATUSES, type Status } from '../../../lib/events';
+import { syncGig } from '../../../lib/gcal';
 import { json } from '../../../lib/crew';
 
 export const prerender = false;
@@ -21,5 +22,5 @@ export const POST: APIRoute = async ({ request }) => {
   if (!STATUSES.includes(status)) return json({ error: 'Ungültiger Status.' }, 400);
 
   await setStatus(id, status);
-  return json({ ok: true });
+  return json({ ok: true, ...(await syncGig(id)) });
 };

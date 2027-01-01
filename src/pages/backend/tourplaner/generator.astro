@@ -12,14 +12,7 @@ import Layout from '../../../layouts/Layout.astro';
 import { listContacts, KIND_LABEL } from '../../../lib/contacts';
 import { geocode, projectUnit, MAP_ASPECT } from '../../../lib/geo';
 import outline from '../../../data/dach-outline.json';
-import festivals from '../../../data/festivals.json';
-
-// Festival-Wissensbasis: sourceKey → { month, outdoor, verified, window? }.
-// `verified` = Monat + Indoor/Outdoor gegen die Festivalseite geprüft; sonst
-// heuristisch (dem Crew klar als „~ geschätzt" gekennzeichnet). Siehe
-// scripts/build-festivals.mjs.
-type Fest = { month: number; outdoor: boolean; verified: boolean; window?: string };
-const FEST = festivals as Record<string, Fest>;
+import { seasonOf } from '../../../lib/season';
 
 const contacts = await listContacts();
 
@@ -33,25 +26,13 @@ const candidates = contacts
   .filter((x) => x.co)
   .map(({ c, co }) => {
     const [ux, uy] = projectUnit(co!);
-    const f = c.sourceKey ? FEST[c.sourceKey] : undefined;
-    // Saisongebunden = echtes Festival ODER Name sieht nach Open-Air/Festival aus.
-    // Viele Festivals stecken in der DB als kind:'veranstalter' (Booking-Kontakt) —
-    // ohne Namens-Erkennung würden sie den Saison-Filter umgehen und im Winter
-    // auftauchen. `looksOpenAir` = sicher draußen (nie Nov–Feb).
-    const looksOpenAir = /open ?-?air|openair/i.test(c.name);
-    const looksFestival = looksOpenAir || /festival|\bfest\b|\brock (?:am|im|un(?:ter|d)|gegen)\b|umsonst.*drau/i.test(c.name);
-    const seasonal = c.kind === 'festival' || looksFestival;
     return {
       name: c.name,
       city: c.city ?? '',
       kind: c.kind,
       email: c.email ?? '',
-      // Festival-Wissen für Datums-Filter + Anzeige. month=null → Termin unbekannt.
-      month: f ? f.month : null,
-      outdoor: f ? f.outdoor : looksOpenAir ? true : null,
-      verified: f ? f.verified : false,
-      window: f?.window ?? '',
-      seasonal,
+      // Festival-Wissen für Datums-Filter + Anzeige (lib/season.ts).
+      ...seasonOf(c),
       lat: co![0],
       lng: co![1],
       ux: +ux.toFixed(4),
@@ -241,7 +222,7 @@ const anchors = [
       '',
       'Sagt kurz Bescheid, ob’s passt — wir richten die Route nach euren Terminen.',
       '',
-      'Punk’s not dead,',
+      'Viele Grüße',
       'Swallow’s Rose',
     ].join('\n');
   }

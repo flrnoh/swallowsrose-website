@@ -92,6 +92,20 @@
       "when": 1797579979635,
       "tag": "0012_webde_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798836489814,
+      "tag": "0013_booking_followup",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798837175694,
+      "tag": "0014_followup_reminder",
+      "breakpoints": true
     }
   ]
 }

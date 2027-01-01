@@ -1,4 +1,4 @@
-// Magic-link delivery.
+// Mail delivery: magic links + follow-up reminders.
 //
 // Local / unconfigured (no SMTP env): the link is printed to the terminal so
 // the whole login flow works with zero external setup.
@@ -13,8 +13,29 @@ const MAIL_FROM = process.env.MAIL_FROM ?? "Swallow's Rose <info@swallowsrose.co
 
 let transporter: Transporter | undefined;
 
+const smtpReady = !!(SMTP_HOST && SMTP_USER && SMTP_PASS);
+
+async function getTransporter() {
+  const { createTransport } = await import('nodemailer');
+  return (transporter ??= createTransport({
+    host: SMTP_HOST,
+    port: 587,
+    secure: false,
+    auth: { user: SMTP_USER, pass: SMTP_PASS },
+  }));
+}
+
+/** Plain-text mail to a member. Without SMTP (local dev) it goes to the console. */
+export async function sendTextEmail({ to, subject, text }: { to: string; subject: string; text: string }) {
+  if (!smtpReady) {
+    console.log(`\n── MAIL (dev, keine SMTP-Config) an ${to}: ${subject}\n${text}\n──`);
+    return;
+  }
+  await (await getTransporter()).sendMail({ from: MAIL_FROM, to, subject, text });
+}
+
 export async function sendMagicLinkEmail({ email, url }: { email: string; url: string }) {
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
+  if (!smtpReady) {
     console.log('\n────────── MAGIC LINK (dev, keine SMTP-Config) ──────────');
     console.log(`  an:   ${email}`);
     console.log(`  link: ${url}`);
@@ -22,15 +43,7 @@ export async function sendMagicLinkEmail({ email, url }: { email: string; url: s
     return;
   }
 
-  const { createTransport } = await import('nodemailer');
-  transporter ??= createTransport({
-    host: SMTP_HOST,
-    port: 587,
-    secure: false,
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  });
-
-  await transporter.sendMail({
+  await (await getTransporter()).sendMail({
     from: MAIL_FROM,
     to: email,
     subject: "Dein Login-Link — Swallow's Rose Crew",

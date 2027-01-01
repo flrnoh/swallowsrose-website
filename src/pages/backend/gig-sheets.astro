@@ -92,7 +92,7 @@ const inputBase =
             const sheet = sheetMap[gig.id] ?? {};
             const filled = SHEET_FIELDS.filter((f) => sheet[f]).length;
             return (
-              <div class="rounded-xl border border-cream/10 bg-ink-soft/50" data-sheet data-id={gig.id}>
+              <div id={`gig-${gig.id}`} class="scroll-mt-24 rounded-xl border border-cream/10 bg-ink-soft/50 target:border-flame" data-sheet data-id={gig.id}>
                 <button
                   type="button"
                   data-toggle

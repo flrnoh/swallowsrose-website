@@ -1,0 +1,344 @@
+---
+// Streckensuche — address-book contacts along a drive (or around one place),
+// sorted by extra driving time. Real roads instead of Luftlinie; everything
+// runs in the browser on bundled data (lib/routing.ts), no external service.
+// Linked from confirmed gigs as "Show davor/danach suchen".
+export const prerender = false;
+
+import Layout from '../../../layouts/Layout.astro';
+import { KIND_LABEL, listContacts } from '../../../lib/contacts';
+import { dayOf, isDay } from '../../../lib/dates';
+import { CONFIRMED_STATUSES, listGigs, OPEN_STATUSES } from '../../../lib/events';
+import { geocode, MAP_ASPECT } from '../../../lib/geo';
+import { seasonOf } from '../../../lib/season';
+import outline from '../../../data/dach-outline.json';
+
+const W = 420;
+const H = Math.round(W / MAP_ASPECT);
+const PAD = 26; // must match tourplaner.astro / dach-outline.json
+
+const BOOKABLE = ['veranstalter', 'venue', 'festival'] as const;
+const candidates = (await listContacts())
+  .filter((c) => c.city && BOOKABLE.includes(c.kind as never))
+  .map((c) => {
+    const co = geocode(c.city);
+    return {
+      id: c.id,
+      name: c.name,
+      city: c.city!,
+      kind: c.kind,
+      person: c.person ?? '',
+      email: c.email ?? '',
+      phone: c.phone ?? '',
+      lat: co?.[0] ?? null,
+      lng: co?.[1] ?? null,
+      ...seasonOf(c),
+    };
+  });
+
+// What already happens on a day / with a contact.
+const gigs = (await listGigs())
+  .filter((g) => [...CONFIRMED_STATUSES, ...OPEN_STATUSES].includes(g.status as never))
+  .map((g) => ({ day: dayOf(g.startAt), title: g.title, status: g.status, contactId: g.contactId }));
+
+const q = Astro.url.searchParams;
+const day = q.get('tag');
+const start = { from: q.get('von') ?? '', to: q.get('nach') ?? '', day: isDay(day) ? day : '' };
+const data = JSON.stringify({ candidates, gigs, kinds: KIND_LABEL, dims: { W, H, PAD } }).replace(/</g, '\\u003c');
+
+const field = 'rounded-lg border border-cream/15 bg-ink px-4 py-2.5 text-cream outline-none placeholder:text-cream/30 focus:border-flame';
+const label = 'flex flex-col gap-1 text-xs uppercase tracking-wider text-cream/40';
+---
+
+<Layout title="Show auf der Strecke — Swallow's Rose Crew" chrome={false}>
+  <section class="mx-auto min-h-[100dvh] max-w-3xl px-6 py-16">
+    <a href="/backend/tourplaner" class="mb-8 inline-block text-xs uppercase tracking-[0.2em] text-cream-soft transition-colors hover:text-flame">
+      ← Tourplaner
+    </a>
+
+    <p class="mb-2 text-xs uppercase tracking-[0.3em] text-flame">Routing</p>
+    <h1 class="text-5xl">Show auf der Strecke</h1>
+    <p class="mt-3 text-sm text-cream-soft">
+      Start und Ziel eingeben. Ihr seht alle Veranstalter, Venues und Festivals aus dem Adressbuch, die mit wenig Umweg auf dem Weg liegen.
+    </p>
+
+    <form id="s-form" class="mt-8 rounded-xl border border-cream/10 bg-ink-soft/50 p-5">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label class={label}>Von
+          <input id="s-from" required list="s-places" autocomplete="off" placeholder="Ort oder PLZ" value={start.from} class={field} />
+        </label>
+        <label class={label}>Nach
+          <input id="s-to" required list="s-places" autocomplete="off" placeholder="Ort oder PLZ" value={start.to || 'Bodenmais'} class={field} />
+        </label>
+        <datalist id="s-places"></datalist>
+        <label class={label}>Datum der Show (optional)
+          <input id="s-day" type="date" value={start.day} class={field} />
+        </label>
+        <label class={label}>Fahrzeug
+          <select id="s-factor" class={field}>
+            <option value="1">PKW</option>
+            <option value="1.1" selected>Bus, etwa 10 % langsamer</option>
+            <option value="1.25">Bus mit Anhänger, etwa 25 % langsamer</option>
+          </select>
+        </label>
+        <label class={label}>Umweg bis (km)
+          <input id="s-detour" type="number" min="0" step="10" value="60" class={field} />
+        </label>
+        <label class={label}>Anfahrt bis (Stunden, optional)
+          <input id="s-hours" type="number" min="0" step="0.5" placeholder="egal" class={field} />
+        </label>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-cream-soft">
+        {BOOKABLE.map((k) => (
+          <label class="flex items-center gap-2"><input type="checkbox" data-kind={k} checked class="accent-flame" /> {KIND_LABEL[k]}</label>
+        ))}
+        <label class="flex items-center gap-2"><input id="s-mail" type="checkbox" class="accent-flame" /> nur mit E-Mail</label>
+        <label class="flex items-center gap-2"><input id="s-protect" type="checkbox" checked class="accent-flame" /> 50 km um Start und Ziel ausblenden</label>
+      </div>
+      <div class="mt-5 flex flex-wrap items-center gap-4">
+        <button id="s-go" type="submit" disabled
+          class="rounded-lg bg-flame px-5 py-3 font-display text-lg uppercase tracking-wide text-ink transition-colors hover:bg-flame-soft disabled:opacity-50">
+          Suchen
+        </button>
+        <button id="s-swap" type="button" class="text-xs uppercase tracking-[0.15em] text-cream-soft hover:text-flame">Richtung tauschen</button>
+        <p id="s-msg" role="status" class="text-sm text-cream-soft">Straßennetz wird geladen …</p>
+      </div>
+    </form>
+
+    <div id="s-result" hidden>
+      <div class="mt-4 rounded-xl border border-cream/10 bg-ink-soft/40 p-5">
+        <p id="s-route" class="text-lg"></p>
+        <p id="s-note" class="mt-1 text-sm text-cream-soft"></p>
+        <svg viewBox={`0 0 ${W} ${H}`} class="mx-auto mt-3 block h-auto w-full max-w-sm" role="img" aria-label="Karte der Strecke mit Treffern">
+          {[outline.ch, outline.at, outline.cz].map((d) => <path d={d} fill="none" stroke="rgb(255 255 255 / 0.07)" stroke-width="1" stroke-linejoin="round" />)}
+          <path d={outline.de} fill="rgb(255 255 255 / 0.045)" stroke="rgb(255 255 255 / 0.18)" stroke-width="1.2" stroke-linejoin="round" />
+          <g id="s-layer"></g>
+        </svg>
+      </div>
+      <h2 id="s-count" class="mt-8 text-2xl"></h2>
+      <ol id="s-list" class="mt-3 flex flex-col gap-2"></ol>
+      <button id="s-more" hidden class="mt-4 rounded-lg border border-cream/15 px-4 py-2 text-xs uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-flame hover:text-flame">Mehr anzeigen</button>
+    </div>
+
+    <p class="mt-10 text-xs leading-relaxed text-cream/30">
+      Fahrzeiten ohne Verkehr, Baustellen und Pausen, vor der Zusage im Navi prüfen. Das Straßennetz deckt Deutschland und Österreich ab.
+      Straßendaten © <a href="https://www.openstreetmap.org/copyright" class="underline hover:text-flame">OpenStreetMap-Mitwirkende</a> (ODbL), Orte: GeoNames (CC BY 4.0).
+    </p>
+  </section>
+
+  <script id="s-data" type="application/json" set:html={data}></script>
+</Layout>
+
+<script>
+  import { normCity, projectUnit } from '../../../lib/geo';
+  import { RoadNetwork, type Leg, type Point, type Tree } from '../../../lib/routing';
+
+  type Cand = {
+    id: string; name: string; city: string; kind: string; person: string; email: string; phone: string;
+    lat: number | null; lng: number | null; month: number | null; outdoor: boolean | null; verified: boolean; window: string; seasonal: boolean;
+  };
+  type Place = [name: string, plz: string, lat: number, lng: number]; // sorted by population
+  type Spot = Point & { label: string };
+  type Hit = Cand & Point & { there: Leg; onward: Leg; extraKm: number; extraMin: number };
+
+  const { candidates, gigs, kinds, dims } = JSON.parse(document.getElementById('s-data')!.textContent!) as {
+    candidates: Cand[]; gigs: { day: string; title: string; status: string; contactId: string | null }[];
+    kinds: Record<string, string>; dims: { W: number; H: number; PAD: number };
+  };
+  const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as unknown as T;
+  const esc = (s: string) => s.replace(/[&<>"']/g, (m) => `&#${m.charCodeAt(0)};`);
+  const km = (n: number) => `${Math.round(n).toLocaleString('de-DE')} km`;
+  const time = (min: number) => {
+    const m = Math.round(min / 5) * 5;
+    return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Std.`;
+  };
+  const HOME: Point = { lat: 49.067, lng: 13.1 }; // Bodenmais
+  const PROTECT_KM = 50;
+  const PAGE = 30;
+
+  let net: RoadNetwork;
+  let places: Place[] = [];
+  const byName = new Map<string, Place[]>();
+  let located: { c: Cand & Point; access: ReturnType<RoadNetwork['access']> }[] = [];
+  let unlocated = 0;
+  let hits: Hit[] = [];
+  let shown = PAGE;
+
+  const placeLabel = (p: Place) => `${p[0]}, ${p[1]}`;
+  /** "Ort", "Ort, PLZ" or PLZ. Same-named places: the biggest one wins. */
+  function findPlace(text: string): Spot | null {
+    const t = text.trim();
+    const plz = t.match(/\b\d{4,5}\b/)?.[0];
+    const name = normCity(t.replace(/\b\d{4,5}\b/, ''));
+    const same = name ? (byName.get(name) ?? []) : plz ? places.filter((p) => p[1] === plz) : [];
+    const p = (plz && same.find((x) => x[1] === plz)) || same[0];
+    return p ? { lat: p[2], lng: p[3], label: placeLabel(p) } : null;
+  }
+
+  async function load() {
+    const get = async (url: string) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(url);
+      return r.json();
+    };
+    const [roads, list] = await Promise.all([get('/geo/strassen.json'), get('/geo/orte.json')]);
+    net = new RoadNetwork(roads);
+    places = list;
+    for (const p of places) {
+      const k = normCity(p[0]);
+      byName.get(k)?.push(p) ?? byName.set(k, [p]);
+    }
+    for (const c of candidates) {
+      // Not in our curated city list → only accept an unambiguous place name.
+      const same = c.lat == null ? (byName.get(normCity(c.city)) ?? []) : [];
+      const at = c.lat != null ? { lat: c.lat, lng: c.lng! } : same.length === 1 ? { lat: same[0][2], lng: same[0][3] } : null;
+      const access = at ? net.access(at) : [];
+      if (at && access.length) located.push({ c: { ...c, ...at }, access });
+      else unlocated++;
+    }
+  }
+
+  // Seasonal contacts only in their month; unknown month = open-air season.
+  const inSeason = (c: Cand, day: string) => {
+    if (!day || !c.seasonal) return true;
+    const m = Number(day.slice(5, 7));
+    return c.month != null ? c.month === m : m >= 4 && m <= 10;
+  };
+  const longDay = (d: string) =>
+    new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  function search() {
+    const msg = $('s-msg');
+    const from = findPlace($('s-from').value);
+    const to = findPlace($('s-to').value);
+    if (!from || !to) {
+      msg.textContent = `${from ? 'Ziel' : 'Startort'} nicht gefunden. Bitte einen Ort oder eine PLZ aus Deutschland oder Österreich eingeben.`;
+      $('s-result').hidden = true;
+      return;
+    }
+    msg.textContent = '';
+    const day = $('s-day').value;
+    const factor = Number($<HTMLSelectElement>('s-factor').value);
+    const maxKm = Number($('s-detour').value) || 0;
+    const maxMin = Number($('s-hours').value) * 60 || Infinity;
+    const mailOnly = $('s-mail').checked;
+    const wanted = new Set([...document.querySelectorAll<HTMLInputElement>('[data-kind]:checked')].map((i) => i.dataset.kind));
+
+    const a = net.from(from);
+    const b = net.from(to);
+    const slow = (l: Leg): Leg => ({ km: l.km, min: l.min * factor });
+    const direct = slow(net.to(a, to));
+    // Gebietsschutz: where the band already plays, but never around home and
+    // not on short trips, where it would hide everything.
+    const near = (tree: Tree) => $('s-protect').checked && direct.km > 150 && net.to(tree, HOME).km > 10;
+    const protectFrom = near(a);
+    const protectTo = near(b);
+
+    let hidden = 0;
+    hits = [];
+    for (const { c, access } of located) {
+      if (!wanted.has(c.kind) || (mailOnly && !c.email) || !inSeason(c, day)) continue;
+      const there = slow(net.to(a, c, access));
+      const onward = slow(net.to(b, c, access));
+      const extraKm = Math.max(0, there.km + onward.km - direct.km);
+      const extraMin = Math.max(0, there.min + onward.min - direct.min);
+      if (!isFinite(extraMin) || extraKm > maxKm || there.min > maxMin) continue;
+      if ((protectFrom && there.km < PROTECT_KM) || (protectTo && onward.km < PROTECT_KM)) { hidden++; continue; }
+      hits.push({ ...c, there, onward, extraKm, extraMin });
+    }
+    hits.sort((x, y) => x.extraMin - y.extraMin);
+    shown = PAGE;
+
+    $('s-route').textContent = `${from.label} → ${to.label}: ${km(direct.km)}, ${time(direct.min)}`;
+    const busy = day ? gigs.filter((g) => g.day === day) : [];
+    $('s-note').textContent = [
+      day && longDay(day) + '.',
+      busy.length && `An dem Tag steht schon: ${busy.map((g) => g.title).join(', ')}.`,
+      hidden && `Ausgeblendet, weil näher als ${PROTECT_KM} km an Start oder Ziel: ${hidden}.`,
+      unlocated && `Ohne eindeutig auffindbaren Ort: ${unlocated}.`,
+    ].filter(Boolean).join(' ');
+    drawMap(net.line(a, to), from, to);
+    renderList(day);
+    $('s-result').hidden = false;
+  }
+
+  function drawMap(line: Point[], from: Point, to: Point) {
+    const xy = (p: Point) => {
+      const [ux, uy] = projectUnit([p.lat, p.lng]);
+      return [dims.PAD + ux * (dims.W - 2 * dims.PAD), dims.PAD + uy * (dims.H - 2 * dims.PAD)].map((n) => n.toFixed(1));
+    };
+    const dot = (p: Point, r: number, attrs: string) => { const [x, y] = xy(p); return `<circle cx="${x}" cy="${y}" r="${r}" ${attrs}/>`; };
+    $('s-layer').innerHTML =
+      `<path d="${line.map((p, i) => `${i ? 'L' : 'M'}${xy(p).join(' ')}`).join('')}" fill="none" stroke="var(--color-flame)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` +
+      hits.map((h) => dot(h, 3.5, 'fill="var(--color-teal)" stroke="var(--color-ink)" stroke-width="1"')).join('') +
+      [from, to].map((p) => dot(p, 5.5, 'fill="var(--color-ink)" stroke="var(--color-cream)" stroke-width="2"')).join('');
+  }
+
+  function mailto(h: Hit, day: string) {
+    const subject = `Konzertanfrage${day ? ` ${new Date(`${day}T12:00:00`).toLocaleDateString('de-DE')}` : ''}: Swallow’s Rose (Melodic Punk)`;
+    const body = [
+      `Hallo${h.person ? ` ${h.person}` : ''},`,
+      '',
+      'wir sind Swallow’s Rose, Melodic Punk aus Niederbayern, mit dem Album „The Beginning“ (Uncle M Music) unterwegs. Auf der Bühne standen wir u. a. schon mit Dropkick Murphys, Flogging Molly und Less Than Jake.',
+      '',
+      `${day ? `Am ${longDay(day)}` : 'Demnächst'} sind wir auf Tour bei euch in der Gegend und haben noch einen Abend frei. Habt ihr da Platz für uns in ${h.city}, als Headliner oder als Support in einem bestehenden Abend?`,
+      '',
+      'Musik, Live-Videos und Pressekit: https://swallowsrose.com',
+      '',
+      'Viele Grüße',
+      'Swallow’s Rose',
+    ].join('\n');
+    return `mailto:${encodeURIComponent(h.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
+  function renderList(day: string) {
+    $('s-count').textContent = hits.length === 1 ? '1 Treffer' : `${hits.length} Treffer`;
+    const link = 'rounded-lg border border-cream/15 px-3 py-1.5 text-xs uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-flame hover:text-flame';
+    $('s-list').innerHTML = hits.slice(0, shown).map((h) => {
+      const known = gigs.filter((g) => g.contactId === h.id).length;
+      const season = h.seasonal
+        ? `${h.outdoor === false ? 'Halle' : 'Open-Air'}${h.window ? `, ${h.window}` : ''}, Termin ${h.verified ? 'geprüft' : h.month == null ? 'unbekannt' : 'nur geschätzt'}`
+        : '';
+      const add = `/backend/gigs?${new URLSearchParams({ kontakt: h.id, ...(day && { tag: day }) })}`;
+      return `<li class="rounded-xl border border-cream/10 bg-ink-soft/50 p-4">
+        <div class="flex flex-wrap items-baseline gap-x-3"><span class="text-lg">${esc(h.name)}</span><span class="text-sm text-cream-soft">${esc(h.city)} · ${esc(kinds[h.kind] ?? h.kind)}</span></div>
+        <p class="mt-1 text-sm"><span class="text-flame">${h.extraMin < 10 && h.extraKm < 5 ? 'Liegt direkt an der Strecke' : `Umweg ${km(h.extraKm)}, ${time(h.extraMin)}`}</span>
+          <span class="text-cream/50">· ${km(h.there.km)} ab Start (${time(h.there.min)}), dann ${km(h.onward.km)} weiter</span></p>
+        ${season || known ? `<p class="mt-1 text-xs text-cream/50">${esc([season, known && `schon in der Pipeline (${known})`].filter(Boolean).join(' · '))}</p>` : ''}
+        ${h.person || h.email || h.phone ? `<p class="mt-1 break-words text-xs text-cream/40">${esc([h.person, h.email, h.phone].filter(Boolean).join(' · '))}</p>` : ''}
+        <div class="mt-3 flex flex-wrap gap-2">
+          ${h.email ? `<a href="${esc(mailto(h, day))}" class="${link}">Mail schreiben</a>` : ''}
+          <a href="${esc(add)}" class="${link}">Als Anfrage eintragen</a>
+        </div></li>`;
+    }).join('') || '<li class="text-sm text-cream/40">Nichts gefunden. Erlaubt mehr Umweg oder lockert die Filter.</li>';
+    $('s-more').hidden = hits.length <= shown;
+  }
+
+  $('s-form').addEventListener('submit', (e) => { e.preventDefault(); search(); });
+  $('s-form').addEventListener('change', () => { if (!$('s-result').hidden) search(); });
+  $('s-swap').addEventListener('click', () => {
+    [$('s-from').value, $('s-to').value] = [$('s-to').value, $('s-from').value];
+    if (!$('s-result').hidden) search();
+  });
+  $('s-more').addEventListener('click', () => { shown += PAGE; renderList($('s-day').value); });
+  for (const id of ['s-from', 's-to'])
+    $(id).addEventListener('input', () => {
+      const t = $(id).value.trim();
+      const n = normCity(t);
+      const found: Place[] = [];
+      if (n.length > 1) for (const p of places) {
+        if (normCity(p[0]).startsWith(n) || p[1].startsWith(t)) found.push(p);
+        if (found.length === 8) break;
+      }
+      $('s-places').innerHTML = found.map((p) => `<option value="${esc(placeLabel(p))}"></option>`).join('');
+    });
+
+  load().then(
+    () => {
+      $<HTMLButtonElement>('s-go').disabled = false;
+      $('s-msg').textContent = '';
+      if ($('s-from').value) search();
+    },
+    () => { $('s-msg').textContent = 'Das Straßennetz konnte nicht geladen werden. Bitte die Seite neu laden.'; },
+  );
+</script>

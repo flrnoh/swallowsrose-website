@@ -5,10 +5,12 @@
 export const prerender = false;
 
 import { canUseMailbox } from '../../lib/mailbox';
+import { listTodos } from '../../lib/todos';
 import Layout from '../../layouts/Layout.astro';
 import WebdeAlert from '../../components/WebdeAlert.astro';
 
 const user = Astro.locals.user!;
+const todoCount = (await listTodos()).length;
 const firstName = user.name?.split(' ')[0] ?? 'Crew';
 
 // Roadmap tiles — placeholders until each module lands.
@@ -51,7 +53,7 @@ const modules: { title: string; desc: string }[] = [];
       class="mt-4 block rounded-xl border border-flame/40 bg-flame/10 p-5 transition-colors hover:border-flame"
     >
       <div class="flex items-center justify-between">
-        <h2 class="text-2xl">Gig-Pipeline</h2>
+        <h2 class="text-2xl">Gig-Pipeline{todoCount > 0 && <span class="ml-3 rounded-full bg-teal px-2.5 py-0.5 align-middle text-sm text-ink">{todoCount} zu erledigen</span>}</h2>
         <span class="text-xl text-flame">→</span>
       </div>
       <p class="mt-2 text-sm text-cream-soft">Anfragen verwalten: Anfrage → Angebot → Bestätigt → Gespielt</p>

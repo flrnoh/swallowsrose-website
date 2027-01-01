@@ -191,7 +191,8 @@ in der DB). Lokal ohne `CREW_MEMBERS` greift ein harmloser Dev-Fallback.
 `BETTER_AUTH_URL=https://swallowsrose.com`, `BREVO_SMTP_HOST/USER/PASS`,
 `MAIL_FROM` (in Brevo verifizierter Absender), `CREW_MEMBERS`, `CREW_CONTACTS`,
 `INVOICE_SETTINGS` (Rechnungs-Absenderdaten), `GMAIL_SERVICE_ACCOUNT` + `GMAIL_WORKLOAD_PROVIDER` (Postfach),
-`WEBDE_IMAP_PASSWORD` + `CRON_SECRET` (web.de-Abgleich). Vorlage: `.env.example`.
+`WEBDE_IMAP_PASSWORD` (web.de-Abgleich), `GOOGLE_CALENDAR_ID` (Gigs → Google Kalender),
+`CRON_SECRET` (tägliche Jobs: Erinnerungsmails + web.de). Vorlage: `.env.example`.
 
 **Schema ändern:** `src/lib/db/schema.ts` → `npm run db:generate`
 (neue SQL-Migration) → `npm run db:setup`.
@@ -224,6 +225,34 @@ Pipeline-Felder nicht an).
   des Kontakts): optionaler Picker im Formular (nach `kind` gruppiert) neben den
   Freitext-Kontaktfeldern. Der Gig zeigt „↳ <Kontakt>" (→ `/backend/kontakte`),
   der Kontakt seinerseits seine Gigs. Siehe Kontakte.
+
+- **„Zu erledigen"** (`src/lib/todos.ts`, oben auf der Seite + Zähler im Crew-Bereich):
+  Nachfassen fällig, vergangene Shows noch nicht „Gespielt", in den nächsten 30 Tagen
+  fehlender Vertrag / Übernachtung / Ankunftszeit / Kontakt vor Ort, freie Tage zwischen
+  zwei Shows. Reine Funktion über Gigs + Sheets, nichts davon wird gespeichert.
+- **Nachfassen** (`event.followUpAt`, `YYYY-MM-DD`): neue Anfragen und jeder Wechsel auf
+  Anfrage/Angebot setzen +7 Tage (`FOLLOW_UP_DAYS`), andere Status löschen es.
+  Verschieben/abschalten: `/api/events/followup`. **Erinnerungsmail** an die Person, die
+  den Gig angelegt hat (`src/lib/reminders.ts`): Vercel-Cron `/api/cron/followups` täglich
+  6 Uhr UTC (`vercel.json`), geschützt per Env `CRON_SECRET`. Nur wenn etwas fällig ist, pro
+  Gig höchstens alle 7 Tage (`followUpRemindedAt`), mehrere Gigs in einer Mail.
+  **Vertrag**: `event.contractStatus`.
+- Bestätigte Gigs haben **„Show davor/danach suchen"** → Streckensuche (Tourplaner).
+
+### Google Kalender (bestätigte Gigs)
+
+Bestätigte Gigs landen automatisch im gemeinsamen Google Kalender der Band; Änderung,
+Absage und Löschen ziehen mit. Kern `src/lib/gcal.ts`, aufgerufen aus allen
+`/api/events/*`-Endpoints (`syncGig`), Gesamtabgleich per Knopf auf `/backend/kalender`
+(`/api/events/gcal-sync`). Einbahnstraße: das Backend ist führend.
+- **Keine Dubletten**: die Google-ID wird aus unserer Event-ID abgeleitet, nichts wird
+  gespeichert. Angefasst werden nur eigene Einträge (Marker `srbBackend`), von Hand
+  angelegte nie. Gage und Kontaktdaten gehen nicht mit.
+- Google-Fehler verhindern nie das Speichern, die Oberfläche zeigt nur eine Warnung.
+- **Einrichtung**: Env `GOOGLE_CALENDAR_ID` (Vercel, Production), Scope
+  `https://www.googleapis.com/auth/calendar.events` in der Admin-Konsole beim Dienstkonto
+  `postfach-backend` ergänzen, `info@` braucht Schreibrechte auf dem Kalender.
+  Ohne `GOOGLE_CALENDAR_ID` passiert nichts.
 
 ### Gig-Sheets (`/backend/gig-sheets`)
 
@@ -425,6 +454,15 @@ Read-only. Der Länderumriss (DE gefüllt + AT/CH/CZ als Kontext) liegt gebünde
 extrahiert, Douglas-Peucker-vereinfacht und mit **derselben Projektion** wie die
 Punkte zu SVG-Pfaden vorgerechnet (Projektions-Konstanten W=420/H=512/PAD=26 +
 BBOX müssen zwischen Karte und Outline-Build übereinstimmen).
+
+**Streckensuche** (`/backend/tourplaner/strecke`): Veranstalter/Venues/Festivals aus dem
+Adressbuch entlang einer Strecke, sortiert nach zusätzlicher Fahrzeit (Idee und Straßennetz
+aus Dominiks Booking-Tool). Echte Straßen statt Luftlinie, komplett im Browser:
+`src/lib/routing.ts` (Dijkstra) auf `public/geo/strassen.json` (DE/AT, aus OpenStreetMap,
+**ODbL: Quellenangabe auf der Seite muss bleiben**), Ortssuche über `public/geo/orte.json`
+(GeoNames, CC BY, nach Einwohnern sortiert). Saisonfilter geteilt mit dem Generator
+(`src/lib/season.ts`). „Als Anfrage eintragen" öffnet die Gig-Pipeline vorausgefüllt
+(`?kontakt=<id>&tag=YYYY-MM-DD`).
 
 **Generativ** (`/backend/tourplaner/generator`, Phase 2): Startpunkt + Umkreis +
 Anzahl Shows (+ Kategorie/„nur mit Mail") → ein **Nearest-Neighbor + 2-opt**-Lauf
