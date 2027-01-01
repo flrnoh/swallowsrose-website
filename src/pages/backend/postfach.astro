@@ -4,6 +4,7 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
+import WebdeAlert from '../../components/WebdeAlert.astro';
 import {
   VIEWS,
   VIEW_LABEL,
@@ -67,6 +68,8 @@ const olderUrl = () => {
     {mailboxDemo && (
       <p class="mt-4 rounded-lg border border-cream/15 p-3 text-sm text-cream-soft">Lokale Demo: Beispiel-Mails, es wird nichts wirklich verschickt.</p>
     )}
+
+    {mailboxReady && !mailboxDemo && <WebdeAlert />}
 
     {!mailboxReady ? (
       <p class="mt-8 text-cream-soft">Das Postfach ist noch nicht eingerichtet.</p>
