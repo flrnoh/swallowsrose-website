@@ -40,7 +40,6 @@ import { copy } from '../data/copy.ts';
     city: string;
     venue: string;
     ticketUrl: string;
-    note: string;
   };
 
   const esc = (s: string) =>
@@ -50,10 +49,6 @@ import { copy } from '../data/copy.ts';
     const de = lang !== 'en';
     const hid = (isDe: boolean) => (isDe === de ? '' : ' hidden');
     const safeTicket = /^https?:\/\//.test(d.ticketUrl) ? d.ticketUrl : '';
-
-    const note = d.note
-      ? `<div class="col-span-12 sm:col-span-2 text-sm text-[color:var(--color-cream)]/55 uppercase tracking-[0.15em]">${esc(d.note)}</div>`
-      : `<div class="col-span-12 sm:col-span-2"></div>`;
 
     const tickets = safeTicket
       ? `<a href="${esc(safeTicket)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-display uppercase text-sm tracking-[0.15em] linky">
@@ -68,11 +63,10 @@ import { copy } from '../data/copy.ts';
       <time datetime="${esc(d.date)}" class="col-span-12 sm:col-span-4 display text-[clamp(2rem,5vw,3.5rem)] leading-[0.95] tracking-[-0.03em] text-[color:var(--color-flame)]">
         <span data-lang="de"${hid(true)}>${esc(d.dateLabelDE)}</span><span data-lang="en"${hid(false)}>${esc(d.dateLabelEN)}</span>
       </time>
-      <div class="col-span-7 sm:col-span-4">
+      <div class="col-span-7 sm:col-span-6">
         <p class="display text-2xl sm:text-3xl leading-none">${esc(d.city)}</p>
         <p class="mt-1 text-sm text-[color:var(--color-cream)]/65">${esc(d.venue)}</p>
       </div>
-      ${note}
       <div data-tickets-cell class="col-span-5 sm:col-span-2 text-right">${tickets}</div>
     </li>`;
   }

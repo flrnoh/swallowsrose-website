@@ -185,7 +185,9 @@ DB-Fehler brechen den (statischen) Site-Deploy nicht.
 `CREW_MEMBERS` (NICHT im Repo — public!). Format:
 `[{"name":"Dominik","email":"…","role":"member","instrument":"Vocals"}]`.
 Beim nächsten Deploy wird abgeglichen (additiv/idempotent; Entfernen = manuell
-in der DB). Lokal ohne `CREW_MEMBERS` greift ein harmloser Dev-Fallback.
+über `/backend/mitglieder`, dort lädt man auch neue Mitglieder ein). Lokal ohne
+`CREW_MEMBERS` greift ein harmloser Dev-Fallback, auf Vercel nie (Previews nutzen
+dieselbe Datenbank wie die Live-Seite).
 
 **Prod-Env (Vercel):** `DATABASE_URL` (Neon-Integration), `BETTER_AUTH_SECRET`,
 `BETTER_AUTH_URL=https://swallowsrose.com`, `BREVO_SMTP_HOST/USER/PASS`,
@@ -209,6 +211,7 @@ Termine anlegen/bearbeiten/löschen. Kern: `src/lib/events.ts`, API
   wie im GANG-Backend) — das ist unsere Google-Kalender-Integration, keine API nötig.
 - **Öffentlich**: Termine mit `isPublic` erscheinen im Website-Tourkalender
   (`/api/tour.json` → `Tour.astro` client-seitig, nur kommende **& bestätigte**).
+  Notizen, Gage und Kontaktdaten sind intern und gehören nie in `tour.json`.
 
 ### Gig-Pipeline (`/backend/gigs`)
 
@@ -347,7 +350,8 @@ buchen. Kern: `src/lib/finance.ts`, APIs `/api/finance/save` + `/api/finance/del
   „Übernachtung / Hotel" (`unterkunft`), „GEMA" (`gema`, auch als Einnahme) —
   Werte bleiben stabil, nur Labels ändern (Altbuchungen!).
 - **Kassenstand** = Einnahmen − Ausgaben; **Gagen-Split** = Kassenstand ÷
-  Mitgliederzahl (`getMemberCount()`), live auf der Seite.
+  alle mit Häkchen „Gagen-Split“ auf `/backend/mitglieder` (`user.sharesFee`, Standard aus;
+  Management und Aushilfen zählen nicht mit).
 - **Auswertung**: Zeitraum (Jahr/Monat) + Kategorie filtern Summen,
   Aufschlüsselung nach Kategorie und die Buchungsliste (rein clientseitig);
   gefilterte Buchungen als CSV (Semikolon, Dezimalkomma → Excel/Steuer).

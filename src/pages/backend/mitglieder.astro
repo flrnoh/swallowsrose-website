@@ -69,7 +69,7 @@ const roleLabels: Record<string, string> = {
               data-member
               data-id={m.id}
             >
-              <div class="min-w-0 flex-1">
+              <div class="w-full min-w-0 sm:w-auto sm:flex-1">
                 <div class="flex items-center gap-2">
                   <span class="truncate text-lg">{m.name}</span>
                   {m.id === user.id && (
@@ -86,6 +86,10 @@ const roleLabels: Record<string, string> = {
                   {m.instrument ? ` · ${m.instrument}` : ''}
                 </div>
               </div>
+
+              <label class="flex items-center gap-2 text-sm text-cream-soft">
+                <input type="checkbox" data-split checked={m.sharesFee} class="accent-teal" /> Gagen-Split
+              </label>
 
               <select
                 data-role
@@ -172,6 +176,15 @@ const roleLabels: Record<string, string> = {
         sel.value = prev;
       } else {
         sel.dataset.prev = sel.value;
+      }
+    });
+
+    li.querySelector('[data-split]')?.addEventListener('change', async (e) => {
+      const box = e.target as HTMLInputElement;
+      const { ok, data } = await post('/api/crew/split', { userId: id, sharesFee: box.checked });
+      if (!ok) {
+        alert(data.error ?? 'Konnte den Gagen-Split nicht ändern.');
+        box.checked = !box.checked;
       }
     });
 

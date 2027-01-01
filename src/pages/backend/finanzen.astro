@@ -6,7 +6,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 import {
-  listEntries, summarize, getMemberCount, fmtEuro,
+  listEntries, summarize, listSplitNames, fmtEuro,
   KIND_LABEL, CATEGORIES, METHODS, categoryLabel, methodLabel,
 } from '../../lib/finance';
 import {
@@ -20,8 +20,8 @@ const user = Astro.locals.user!;
 import { canUseMailbox } from '../../lib/mailbox';
 const showDocs = canUseMailbox(user);
 const entries = await listEntries();
-const memberCount = await getMemberCount();
-const sum = summarize(entries, memberCount);
+const splitNames = await listSplitNames();
+const sum = summarize(entries, splitNames.length);
 
 const invoices = await listInvoices();
 const invSettings = getInvoiceSettings();
@@ -145,7 +145,8 @@ const inputBase =
       </div>
       <div class="rounded-xl border border-cream/10 bg-ink-soft/50 p-4">
         <div class="text-[10px] uppercase tracking-[0.2em] text-cream/40">Pro Kopf ÷ {sum.memberCount}</div>
-        <div class={`mt-1 text-xl tabular-nums ${sum.perMemberCents < 0 ? 'text-flame' : 'text-teal'}`}>{fmtEuro(sum.perMemberCents)}</div>
+        <div class={`mt-1 text-xl tabular-nums ${sum.perMemberCents < 0 ? 'text-flame' : 'text-teal'}`}>{sum.memberCount ? fmtEuro(sum.perMemberCents) : '–'}</div>
+        <div class="mt-1 text-xs text-cream/40">{splitNames.map((n) => n.split(' ')[0]).join(', ') || 'Unter „Mitglieder“ festlegen, wer mitzählt'}</div>
       </div>
     </div>
 
