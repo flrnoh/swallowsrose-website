@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { requireUser, deleteEvent } from '../../../lib/events';
+import { requireUser, deleteEvent, getEvent } from '../../../lib/events';
 import { syncGig } from '../../../lib/gcal';
 import { json } from '../../../lib/crew';
 
@@ -19,6 +19,7 @@ export const POST: APIRoute = async ({ request }) => {
   const id = String(body.id ?? '');
   if (!id) return json({ error: 'Termin fehlt.' }, 400);
 
+  const event = await getEvent(id);
   await deleteEvent(id);
-  return json({ ok: true, ...(await syncGig(id)) });
+  return json({ ok: true, ...(await syncGig(id, event?.gcalId)) });
 };

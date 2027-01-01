@@ -98,8 +98,8 @@ Conventional Commits-Stil, Präfix erklärt den Bereich:
 Im Backend unter **`/backend/kalender`** einen Termin anlegen und **„Öffentlich"**
 ankreuzen; er erscheint automatisch im Tourkalender auf swallowsrose.com
 (die Tour-Section holt sie live von `/api/tour.json`, nur kommende Termine).
-`src/data/site.ts` → `tourDates` ist nur noch der einmalige Seed-Bestand
-(via `scripts/seed-tourdates.ts` beim Deploy in die DB übernommen).
+Termine, die schon von Hand im Google Kalender der Band stehen, übernimmt man auf
+derselben Seite über „Termine aus Google holen". Im Code stehen keine Tourdaten mehr.
 
 Tickets-Zelle: `ticketUrl` gesetzt → „Tickets →"-Link, sonst „Bald" / „Soon".
 
@@ -244,10 +244,15 @@ Pipeline-Felder nicht an).
 Bestätigte Gigs landen automatisch im gemeinsamen Google Kalender der Band; Änderung,
 Absage und Löschen ziehen mit. Kern `src/lib/gcal.ts`, aufgerufen aus allen
 `/api/events/*`-Endpoints (`syncGig`), Gesamtabgleich per Knopf auf `/backend/kalender`
-(`/api/events/gcal-sync`). Einbahnstraße: das Backend ist führend.
+(`/api/events/gcal-sync`). Das Backend ist führend.
 - **Keine Dubletten**: die Google-ID wird aus unserer Event-ID abgeleitet, nichts wird
   gespeichert. Angefasst werden nur eigene Einträge (Marker `srbBackend`), von Hand
   angelegte nie. Gage und Kontaktdaten gehen nicht mit.
+- **Termine aus Google holen** (`/api/events/gcal-import`): listet kommende, von Hand
+  angelegte Einträge; die angehakten werden bestätigte Gigs. Der Google-Eintrag bleibt und
+  wird über `event.gcalId` verknüpft (Beschreibung + Adresse dort bleiben unangetastet,
+  die Beschreibung wird nicht übernommen: sie könnte Internes enthalten). Serientermine
+  werden ausgelassen. Ab dann führt das Backend: Absage/Löschen entfernt den Eintrag.
 - Google-Fehler verhindern nie das Speichern, die Oberfläche zeigt nur eine Warnung.
 - **Einrichtung**: Env `GOOGLE_CALENDAR_ID` (Vercel, Production), Scope
   `https://www.googleapis.com/auth/calendar.events` in der Admin-Konsole beim Dienstkonto

@@ -134,6 +134,16 @@ export async function createEvent(input: EventInput, userId: string) {
   return id;
 }
 
+/** Gig taken over from the Google calendar. Null if it was imported already. */
+export async function importGig(input: EventInput, gcalId: string, userId: string) {
+  const [row] = await db
+    .insert(schema.event)
+    .values({ id: randomUUID(), ...toRow(input), gcalId, createdBy: userId })
+    .onConflictDoNothing({ target: schema.event.gcalId })
+    .returning();
+  return row ?? null;
+}
+
 /** Partial update — only fields present in the payload are touched, so editing
  *  a calendar event never clobbers pipeline fields it doesn't know about. */
 export async function updateEvent(id: string, input: Partial<EventInput>) {

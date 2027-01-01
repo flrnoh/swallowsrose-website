@@ -98,6 +98,9 @@ export const event = pgTable('event', {
   followUpRemindedAt: text('follow_up_reminded_at'),
   // 'verschickt' | 'unterschrieben' | 'mail' (nur per Mail zugesagt); null = offen
   contractStatus: text('contract_status'),
+  // Set for gigs taken over from the band's Google calendar: the id of that
+  // existing entry. Null = our entry uses an id derived from ours (gcal.ts).
+  gcalId: text('gcal_id').unique(),
   // Deterministic key for idempotent seeding (e.g. legacy tour dates); null for
   // member-created events.
   sourceKey: text('source_key').unique(),
