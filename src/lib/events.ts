@@ -4,6 +4,7 @@
 import { and, asc, eq, gte, inArray, ne, or } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { auth } from './auth';
+import { addDays, isDay, today } from './dates';
 import { db, schema } from './db';
 
 export const EVENT_TYPES = ['gig', 'probe', 'sonstiges'] as const;
@@ -14,6 +15,13 @@ export const STATUSES = ['anfrage', 'angebot', 'bestaetigt', 'gespielt', 'abgesa
 export type Status = (typeof STATUSES)[number];
 // Statuses that count as a real, happening date (calendar + public tour).
 export const CONFIRMED_STATUSES: Status[] = ['bestaetigt', 'gespielt'];
+
+// Still waiting for an answer — these carry a follow-up date (Wiedervorlage).
+export const OPEN_STATUSES: Status[] = ['anfrage', 'angebot'];
+export const FOLLOW_UP_DAYS = 7;
+
+export const CONTRACTS = ['verschickt', 'unterschrieben', 'mail'] as const;
+export type Contract = (typeof CONTRACTS)[number];
 
 export type EventInput = {
   type: EventType;
@@ -32,6 +40,8 @@ export type EventInput = {
   contactEmail?: string | null;
   contactPhone?: string | null;
   contactId?: string | null;
+  followUpAt?: string | null; // YYYY-MM-DD
+  contractStatus?: Contract | null;
 };
 
 /** Any authenticated member (calendar + pipeline are shared, everyone may edit). */
@@ -46,6 +56,8 @@ export function validate(input: Partial<EventInput>): string | null {
   if (!input.startAt || isNaN(new Date(input.startAt).getTime())) return 'Ungültiges Startdatum.';
   if (input.endAt && isNaN(new Date(input.endAt).getTime())) return 'Ungültiges Enddatum.';
   if (input.status && !STATUSES.includes(input.status)) return 'Ungültiger Status.';
+  if (input.followUpAt && !isDay(input.followUpAt)) return 'Ungültiges Nachfass-Datum.';
+  if (input.contractStatus && !CONTRACTS.includes(input.contractStatus)) return 'Ungültiger Vertragsstatus.';
   return null;
 }
 
@@ -67,6 +79,8 @@ function toRow(input: EventInput) {
     contactEmail: input.contactEmail?.trim() || null,
     contactPhone: input.contactPhone?.trim() || null,
     contactId: input.contactId?.trim() || null,
+    followUpAt: input.followUpAt || null,
+    contractStatus: input.contractStatus || null,
   };
 }
 
@@ -109,8 +123,15 @@ export async function listGigs() {
     .orderBy(asc(schema.event.startAt));
 }
 
+export async function getEvent(id: string) {
+  const [row] = await db.select().from(schema.event).where(eq(schema.event.id, id)).limit(1);
+  return row ?? null;
+}
+
 export async function createEvent(input: EventInput, userId: string) {
-  await db.insert(schema.event).values({ id: randomUUID(), ...toRow(input), createdBy: userId });
+  const id = randomUUID();
+  await db.insert(schema.event).values({ id, ...toRow(input), createdBy: userId });
+  return id;
 }
 
 /** Partial update — only fields present in the payload are touched, so editing
@@ -133,11 +154,19 @@ export async function updateEvent(id: string, input: Partial<EventInput>) {
   if ('contactEmail' in input) set.contactEmail = input.contactEmail?.trim() || null;
   if ('contactPhone' in input) set.contactPhone = input.contactPhone?.trim() || null;
   if ('contactId' in input) set.contactId = input.contactId?.trim() || null;
+  if ('followUpAt' in input) set.followUpAt = input.followUpAt || null;
+  if ('contractStatus' in input) set.contractStatus = input.contractStatus || null;
   await db.update(schema.event).set(set).where(eq(schema.event.id, id));
 }
 
+/** Status change. An open status restarts the follow-up clock, a closed one ends it. */
 export async function setStatus(id: string, status: Status) {
-  await db.update(schema.event).set({ status, updatedAt: new Date() }).where(eq(schema.event.id, id));
+  const followUpAt = OPEN_STATUSES.includes(status) ? addDays(today(), FOLLOW_UP_DAYS) : null;
+  await db.update(schema.event).set({ status, followUpAt, updatedAt: new Date() }).where(eq(schema.event.id, id));
+}
+
+export async function setFollowUp(id: string, followUpAt: string | null) {
+  await db.update(schema.event).set({ followUpAt, updatedAt: new Date() }).where(eq(schema.event.id, id));
 }
 
 export async function deleteEvent(id: string) {

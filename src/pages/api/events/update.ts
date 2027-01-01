@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { requireUser, updateEvent, validate, type EventInput } from '../../../lib/events';
+import { syncGig } from '../../../lib/gcal';
 import { json } from '../../../lib/crew';
 
 export const prerender = false;
@@ -22,5 +23,5 @@ export const POST: APIRoute = async ({ request }) => {
   if (err) return json({ error: err }, 400);
 
   await updateEvent(id, body as unknown as EventInput);
-  return json({ ok: true });
+  return json({ ok: true, ...(await syncGig(id)) });
 };

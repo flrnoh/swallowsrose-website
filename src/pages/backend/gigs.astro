@@ -4,14 +4,37 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
-import { listGigs, STATUSES } from '../../lib/events';
+import { listGigs, STATUSES, OPEN_STATUSES, FOLLOW_UP_DAYS } from '../../lib/events';
+import { addDays, fmtShortDay, isDay, today } from '../../lib/dates';
+import { listTodos, neighbourLinks } from '../../lib/todos';
 import { listContacts, KIND_LABEL, KINDS } from '../../lib/contacts';
 
-const user = Astro.locals.user!;
 const gigs = await listGigs();
 // Address-book contacts, for the picker + resolving a gig's linked contact name.
 const contacts = await listContacts();
 const contactById = new Map(contacts.map((c) => [c.id, c]));
+const todos = await listTodos(gigs);
+
+// Coming from the Streckensuche: ?kontakt=<id>&tag=YYYY-MM-DD prefills the form.
+const params = Astro.url.searchParams;
+const fromContact = contactById.get(params.get('kontakt') ?? '');
+const prefillDay = params.get('tag');
+const prefill = fromContact && {
+  title: fromContact.name,
+  city: fromContact.city ?? '',
+  contactId: fromContact.id,
+  contactName: fromContact.person ?? '',
+  contactEmail: fromContact.email ?? '',
+  contactPhone: fromContact.phone ?? '',
+  start: isDay(prefillDay) ? `${prefillDay}T20:00` : '',
+};
+const contractLabel: Record<string, string> = {
+  verschickt: 'Vertrag verschickt',
+  unterschrieben: 'Vertrag unterschrieben',
+  mail: 'Nur per Mail zugesagt',
+};
+const btn =
+  'rounded-lg border border-cream/15 px-3 py-1.5 text-xs uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-flame hover:text-flame';
 // Grouped by kind for the <optgroup> picker (Veranstalter first).
 const contactGroups = KINDS.map((k) => ({
   label: KIND_LABEL[k],
@@ -61,6 +84,8 @@ const clientGigs = gigs.map((g) => ({
   contactEmail: g.contactEmail ?? '',
   contactPhone: g.contactPhone ?? '',
   contactId: g.contactId ?? '',
+  followUpAt: g.followUpAt ?? '',
+  contractStatus: g.contractStatus ?? '',
 }));
 ---
 
@@ -73,6 +98,30 @@ const clientGigs = gigs.map((g) => ({
     <p class="mb-2 text-xs uppercase tracking-[0.3em] text-flame">Booking</p>
     <h1 class="text-5xl">Gig-Pipeline</h1>
     <p class="mt-3 text-sm text-cream-soft">Anfrage → Angebot → Bestätigt → Gespielt. Bestätigte öffentliche Gigs erscheinen im Tourkalender.</p>
+
+    {todos.length > 0 && (
+      <div class="mt-8 rounded-xl border border-teal/30 bg-teal/5 p-5">
+        <h2 class="text-2xl">Zu erledigen ({todos.length})</h2>
+        <ul class="mt-3 flex flex-col divide-y divide-cream/10">
+          {todos.map((t) => (
+            <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5" data-todo data-ids={t.ids.join(',')}>
+              {t.href ? (
+                <a href={t.href} class="min-w-0 flex-1 basis-64 text-sm text-cream transition-colors hover:text-flame">{t.text}</a>
+              ) : (
+                <span class="min-w-0 flex-1 basis-64 text-sm text-cream">{t.text}</span>
+              )}
+              {t.kind === 'nachfassen' && (
+                <span class="flex gap-2">
+                  <button data-snooze={FOLLOW_UP_DAYS} class={btn}>In {FOLLOW_UP_DAYS} Tagen wieder</button>
+                  <button data-snooze="" class={btn}>Nicht mehr erinnern</button>
+                </span>
+              )}
+              {t.kind === 'gespielt' && <button data-played class={btn}>Auf „Gespielt“ setzen</button>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
 
     <!-- Anlegen / Bearbeiten -->
     <form id="gig-form" class="mt-8 rounded-xl border border-cream/10 bg-ink-soft/50 p-5">
@@ -113,6 +162,15 @@ const clientGigs = gigs.map((g) => ({
           class="rounded-lg border border-cream/15 bg-ink px-4 py-3 text-cream outline-none placeholder:text-cream/30 focus:border-flame" />
         <input id="g-contact-phone" placeholder="Kontakt Telefon" autocomplete="off"
           class="rounded-lg border border-cream/15 bg-ink px-4 py-3 text-cream outline-none placeholder:text-cream/30 focus:border-flame" />
+        <select id="g-contract" aria-label="Vertrag"
+          class="mt-auto rounded-lg border border-cream/15 bg-ink px-4 py-3 text-cream outline-none focus:border-flame">
+          <option value="">Vertrag: offen</option>
+          {Object.entries(contractLabel).map(([v, l]) => <option value={v}>{l}</option>)}
+        </select>
+        <label class="flex flex-col gap-1 text-xs uppercase tracking-wider text-cream/40">Nachfassen am (Anfrage / Angebot)
+          <input id="g-followup" type="date" value={addDays(today(), FOLLOW_UP_DAYS)}
+            class="rounded-lg border border-cream/15 bg-ink px-4 py-2.5 text-cream outline-none focus:border-flame" />
+        </label>
         <textarea id="g-notes" placeholder="Notizen (optional)" rows="2"
           class="rounded-lg border border-cream/15 bg-ink px-4 py-3 text-cream outline-none placeholder:text-cream/30 focus:border-flame sm:col-span-2"></textarea>
       </div>
@@ -168,6 +226,18 @@ const clientGigs = gigs.map((g) => ({
                         {[gig.contactName, gig.contactEmail, gig.contactPhone].filter(Boolean).join(' · ')}
                       </div>
                     )}
+                    {(() => {
+                      const open = OPEN_STATUSES.includes(gig.status as never);
+                      const near = neighbourLinks(gig, gigs);
+                      return (
+                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-cream/40">
+                          {open && gig.followUpAt && <span>Nachfassen {fmtShortDay(gig.followUpAt)}</span>}
+                          {gig.contractStatus && <span>{contractLabel[gig.contractStatus]}</span>}
+                          {near?.before && <a href={near.before} class="text-teal transition-colors hover:text-flame">Show davor suchen</a>}
+                          {near?.after && <a href={near.after} class="text-teal transition-colors hover:text-flame">Show danach suchen</a>}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div class="flex items-center gap-2">
                     <select data-status class="rounded-lg border border-cream/15 bg-ink px-2 py-1.5 text-xs text-cream outline-none focus:border-flame">
@@ -187,7 +257,8 @@ const clientGigs = gigs.map((g) => ({
     </div>
   </section>
 
-  <script id="gigs-data" type="application/json" set:html={JSON.stringify(clientGigs)}></script>
+  <script id="gigs-data" type="application/json" set:html={JSON.stringify(clientGigs).replace(/</g, '\\u003c')}></script>
+  <script id="prefill-data" type="application/json" set:html={JSON.stringify(prefill ?? null).replace(/</g, '\\u003c')}></script>
 </Layout>
 
 <script>
@@ -195,6 +266,7 @@ const clientGigs = gigs.map((g) => ({
     id: string; title: string; startAt: string; location: string; city: string;
     ticketUrl: string; notes: string; isPublic: boolean; status: string; fee: number | null;
     contactName: string; contactEmail: string; contactPhone: string; contactId: string;
+    followUpAt: string; contractStatus: string;
   };
   const gigs: Gig[] = JSON.parse(document.getElementById('gigs-data')!.textContent || '[]');
   const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -221,11 +293,14 @@ const clientGigs = gigs.map((g) => ({
   }
 
   const FIELDS = ['g-title', 'g-start', 'g-city', 'g-location', 'g-fee', 'g-ticket', 'g-contact-name', 'g-contact-email', 'g-contact-phone', 'g-notes'];
+  const defaultFollowUp = $('g-followup').value;
   function resetForm() {
     $('g-id').value = '';
     FIELDS.forEach((id) => (($(id) as HTMLInputElement).value = ''));
     ($('g-status') as unknown as HTMLSelectElement).value = 'anfrage';
     ($('g-contact') as unknown as HTMLSelectElement).value = '';
+    $('g-followup').value = defaultFollowUp;
+    $('g-contract').value = '';
     $('g-public').checked = false;
     formTitle.textContent = 'Neue Anfrage';
     cancel.hidden = true;
@@ -245,6 +320,8 @@ const clientGigs = gigs.map((g) => ({
     $('g-contact-phone').value = g.contactPhone;
     ($('g-contact') as unknown as HTMLSelectElement).value = g.contactId;
     ($('g-notes') as unknown as HTMLTextAreaElement).value = g.notes;
+    $('g-followup').value = g.followUpAt;
+    $('g-contract').value = g.contractStatus;
     $('g-public').checked = g.isPublic;
     formTitle.textContent = 'Gig bearbeiten';
     cancel.hidden = false;
@@ -272,6 +349,8 @@ const clientGigs = gigs.map((g) => ({
       contactPhone: $('g-contact-phone').value.trim(),
       contactId: ($('g-contact') as unknown as HTMLSelectElement).value || null,
       notes: ($('g-notes') as unknown as HTMLTextAreaElement).value.trim(),
+      followUpAt: $('g-followup').value || null,
+      contractStatus: $('g-contract').value || null,
       isPublic: $('g-public').checked,
     };
     submit.disabled = true;
@@ -280,8 +359,10 @@ const clientGigs = gigs.map((g) => ({
     submit.disabled = false;
     submit.textContent = 'Speichern';
     if (ok) {
+      if (data.calendarWarning) alert(data.calendarWarning);
       showMsg('Gespeichert.');
-      setTimeout(() => location.reload(), 600);
+      // Drop ?kontakt=… so the form isn't prefilled a second time.
+      setTimeout(() => location.assign('/backend/gigs'), 600);
     } else showMsg(data.error ?? 'Speichern fehlgeschlagen.', false);
   });
 
@@ -290,8 +371,10 @@ const clientGigs = gigs.map((g) => ({
     li.querySelector('[data-status]')?.addEventListener('change', async (e) => {
       const sel = e.target as HTMLSelectElement;
       const { ok, data } = await post('/api/events/status', { id, status: sel.value });
-      if (ok) location.reload();
-      else alert(data.error ?? 'Status konnte nicht geändert werden.');
+      if (ok) {
+        if (data.calendarWarning) alert(data.calendarWarning);
+        location.reload();
+      } else alert(data.error ?? 'Status konnte nicht geändert werden.');
     });
     li.querySelector('[data-edit]')?.addEventListener('click', () => {
       const g = gigs.find((x) => x.id === id);
@@ -301,8 +384,48 @@ const clientGigs = gigs.map((g) => ({
       const title = li.querySelector('.truncate')?.textContent ?? 'diesen Gig';
       if (!confirm(`„${title}" wirklich löschen?`)) return;
       const { ok, data } = await post('/api/events/delete', { id });
-      if (ok) li.remove();
-      else alert(data.error ?? 'Löschen fehlgeschlagen.');
+      if (ok) {
+        if (data.calendarWarning) alert(data.calendarWarning);
+        location.reload();
+      } else alert(data.error ?? 'Löschen fehlgeschlagen.');
     });
   });
+
+  // Zu erledigen
+  document.querySelectorAll<HTMLElement>('[data-todo]').forEach((li) => {
+    const ids = li.dataset.ids!.split(',');
+    const run = async (button: HTMLButtonElement, url: string, body: (id: string) => unknown) => {
+      button.disabled = true;
+      const warnings = new Set<string>();
+      for (const id of ids) {
+        const { ok, data } = await post(url, body(id));
+        if (!ok) warnings.add(data.error ?? 'Speichern fehlgeschlagen.');
+        if (data.calendarWarning) warnings.add(data.calendarWarning);
+      }
+      if (warnings.size) alert([...warnings].join('\n'));
+      location.reload();
+    };
+    li.querySelectorAll<HTMLButtonElement>('[data-snooze]').forEach((b) =>
+      b.addEventListener('click', () =>
+        run(b, '/api/events/followup', (id) => ({ id, days: b.dataset.snooze ? Number(b.dataset.snooze) : null })),
+      ),
+    );
+    const played = li.querySelector<HTMLButtonElement>('[data-played]');
+    played?.addEventListener('click', () => {
+      if (ids.length > 1 && !confirm(`${ids.length} vergangene Shows auf „Gespielt“ setzen?`)) return;
+      run(played, '/api/events/status', (id) => ({ id, status: 'gespielt' }));
+    });
+  });
+
+  const prefill = JSON.parse(document.getElementById('prefill-data')!.textContent || 'null');
+  if (prefill) {
+    $('g-title').value = prefill.title;
+    $('g-start').value = prefill.start;
+    $('g-city').value = prefill.city;
+    $('g-contact').value = prefill.contactId;
+    $('g-contact-name').value = prefill.contactName;
+    $('g-contact-email').value = prefill.contactEmail;
+    $('g-contact-phone').value = prefill.contactPhone;
+    form.scrollIntoView({ block: 'start' });
+  }
 </script>

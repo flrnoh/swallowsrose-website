@@ -91,6 +91,11 @@ export const event = pgTable('event', {
   // Optional link into the address book (a booker/venue/festival). Free-text
   // contact fields above stay for ad-hoc entries; this is the structured link.
   contactId: text('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+  // Booking follow-up day 'YYYY-MM-DD' (Wiedervorlage); only used while the gig
+  // is still an open inquiry/offer.
+  followUpAt: text('follow_up_at'),
+  // 'verschickt' | 'unterschrieben' | 'mail' (nur per Mail zugesagt); null = offen
+  contractStatus: text('contract_status'),
   // Deterministic key for idempotent seeding (e.g. legacy tour dates); null for
   // member-created events.
   sourceKey: text('source_key').unique(),

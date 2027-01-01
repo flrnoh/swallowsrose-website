@@ -4,6 +4,7 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
+import { gcalConfigured } from '../../lib/gcal';
 import { listCalendarEvents, getOrCreateIcalToken, EVENT_TYPES } from '../../lib/events';
 
 const user = Astro.locals.user!;
@@ -88,6 +89,27 @@ const clientEvents = events.map((e) => ({
         Google bei „Weitere Kalender → + → Per URL" die kopierte Feed-URL einfügen.
       </p>
       <p class="mt-3 break-all text-[11px] text-cream/30">{feedUrl}</p>
+    </div>
+
+    <!-- Gemeinsamer Google Kalender -->
+    <div class="mt-4 rounded-xl border border-cream/10 bg-ink-soft/50 p-5">
+      <h2 class="text-2xl">Gemeinsamer Google Kalender</h2>
+      {gcalConfigured ? (
+        <>
+          <p class="mt-2 text-sm text-cream-soft">
+            Bestätigte Gigs stehen automatisch im Band-Kalender. Änderungen und Absagen ziehen mit.
+            Bitte Gigs nur hier ändern, nicht in Google.
+          </p>
+          <div class="mt-4 flex flex-wrap items-center gap-4">
+            <button id="gcal-sync" class="rounded-lg border border-cream/15 px-4 py-2 text-xs uppercase tracking-[0.15em] text-cream-soft transition-colors hover:border-teal hover:text-teal disabled:opacity-50">
+              Alle kommenden Gigs abgleichen
+            </button>
+            <p id="gcal-msg" role="status" class="whitespace-pre-line text-sm text-teal"></p>
+          </div>
+        </>
+      ) : (
+        <p class="mt-2 text-sm text-cream-soft">Noch nicht eingerichtet. Sobald der Kalender verbunden ist, landen bestätigte Gigs dort automatisch.</p>
+      )}
     </div>
 
     <!-- Termin anlegen / bearbeiten -->
@@ -272,6 +294,7 @@ const clientEvents = events.map((e) => ({
     submit.textContent = 'Speichern';
 
     if (ok) {
+      if (data.calendarWarning) alert(data.calendarWarning);
       showMsg('Gespeichert.');
       setTimeout(() => location.reload(), 600);
     } else {
@@ -289,9 +312,25 @@ const clientEvents = events.map((e) => ({
       const title = li.querySelector('.truncate')?.textContent ?? 'diesen Termin';
       if (!confirm(`„${title}" wirklich löschen?`)) return;
       const { ok, data } = await post('/api/events/delete', { id });
-      if (ok) li.remove();
-      else alert(data.error ?? 'Löschen fehlgeschlagen.');
+      if (ok) {
+        if (data.calendarWarning) alert(data.calendarWarning);
+        li.remove();
+      } else alert(data.error ?? 'Löschen fehlgeschlagen.');
     });
+  });
+
+  document.getElementById('gcal-sync')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const out = $('gcal-msg');
+    btn.disabled = true;
+    out.textContent = 'Gleicht ab …';
+    const { ok, data } = await post('/api/events/gcal-sync', {});
+    btn.disabled = false;
+    out.style.color = ok ? 'var(--color-teal)' : 'var(--color-flame)';
+    out.textContent = ok
+      ? `${data.synced} Gigs eingetragen oder aktualisiert${data.removed ? `, ${data.removed} entfernt` : ''}.` +
+        (data.duplicates.length ? `\nVermutlich doppelt, den alten Eintrag bitte in Google löschen:\n${data.duplicates.join('\n')}` : '')
+      : (data.error ?? 'Abgleich fehlgeschlagen.');
   });
 
   // Feed-URL kopieren
