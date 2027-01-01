@@ -1,0 +1,1 @@
+ALTER TABLE "event" ADD COLUMN "follow_up_reminded_at" text;

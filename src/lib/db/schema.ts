@@ -94,6 +94,8 @@ export const event = pgTable('event', {
   // Booking follow-up day 'YYYY-MM-DD' (Wiedervorlage); only used while the gig
   // is still an open inquiry/offer.
   followUpAt: text('follow_up_at'),
+  // Day the last reminder mail for it went out (keeps the daily cron from nagging).
+  followUpRemindedAt: text('follow_up_reminded_at'),
   // 'verschickt' | 'unterschrieben' | 'mail' (nur per Mail zugesagt); null = offen
   contractStatus: text('contract_status'),
   // Deterministic key for idempotent seeding (e.g. legacy tour dates); null for

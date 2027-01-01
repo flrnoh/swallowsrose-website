@@ -190,7 +190,7 @@ in der DB). Lokal ohne `CREW_MEMBERS` greift ein harmloser Dev-Fallback.
 **Prod-Env (Vercel):** `DATABASE_URL` (Neon-Integration), `BETTER_AUTH_SECRET`,
 `BETTER_AUTH_URL=https://swallowsrose.com`, `BREVO_SMTP_HOST/USER/PASS`,
 `MAIL_FROM` (in Brevo verifizierter Absender), `CREW_MEMBERS`, `CREW_CONTACTS`,
-`INVOICE_SETTINGS` (Rechnungs-Absenderdaten), `GMAIL_SERVICE_ACCOUNT` + `GMAIL_WORKLOAD_PROVIDER` (Postfach), `GOOGLE_CALENDAR_ID` (Gigs → Google Kalender). Vorlage: `.env.example`.
+`INVOICE_SETTINGS` (Rechnungs-Absenderdaten), `GMAIL_SERVICE_ACCOUNT` + `GMAIL_WORKLOAD_PROVIDER` (Postfach), `GOOGLE_CALENDAR_ID` (Gigs → Google Kalender), `CRON_SECRET` (Erinnerungsmails). Vorlage: `.env.example`.
 
 **Schema ändern:** `src/lib/db/schema.ts` → `npm run db:generate`
 (neue SQL-Migration) → `npm run db:setup`.
@@ -230,7 +230,11 @@ Pipeline-Felder nicht an).
   zwei Shows. Reine Funktion über Gigs + Sheets, nichts davon wird gespeichert.
 - **Nachfassen** (`event.followUpAt`, `YYYY-MM-DD`): neue Anfragen und jeder Wechsel auf
   Anfrage/Angebot setzen +7 Tage (`FOLLOW_UP_DAYS`), andere Status löschen es.
-  Verschieben/abschalten: `/api/events/followup`. **Vertrag**: `event.contractStatus`.
+  Verschieben/abschalten: `/api/events/followup`. **Erinnerungsmail** an die Person, die
+  den Gig angelegt hat (`src/lib/reminders.ts`): Vercel-Cron `/api/cron/followups` täglich
+  6 Uhr UTC (`vercel.json`), geschützt per Env `CRON_SECRET`. Nur wenn etwas fällig ist, pro
+  Gig höchstens alle 7 Tage (`followUpRemindedAt`), mehrere Gigs in einer Mail.
+  **Vertrag**: `event.contractStatus`.
 - Bestätigte Gigs haben **„Show davor/danach suchen"** → Streckensuche (Tourplaner).
 
 ### Google Kalender (bestätigte Gigs)
