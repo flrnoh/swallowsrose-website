@@ -16,14 +16,16 @@ export type Seed = {
 };
 
 // Dev-only fallback — no real addresses. Prod overrides via CREW_MEMBERS.
-const DEV_ROSTER: Seed[] = [
+const LOCAL_ROSTER: Seed[] = [
   { name: 'Florian (Dev)', email: 'bandleader@example.test', role: 'bandleader', instrument: 'Management' },
   { name: 'Dev Mitglied', email: 'member@example.test', role: 'member', instrument: 'Test' },
 ];
 
 function roster(): Seed[] {
   const raw = process.env.CREW_MEMBERS;
-  if (!raw) return DEV_ROSTER;
+  // Preview builds share the live database: never put dev data in there.
+  const fallback = process.env.VERCEL ? [] : LOCAL_ROSTER;
+  if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length) return parsed as Seed[];
@@ -31,7 +33,7 @@ function roster(): Seed[] {
   } catch {
     console.warn('CREW_MEMBERS ist kein gültiges JSON — nutze Dev-Fallback.');
   }
-  return DEV_ROSTER;
+  return fallback;
 }
 
 export async function seedMembers(): Promise<void> {

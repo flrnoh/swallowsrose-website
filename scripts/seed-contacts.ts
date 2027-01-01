@@ -13,7 +13,9 @@ import { DEV_CONTACTS, type SeedContact } from '../src/data/contacts.ts';
 
 function contacts(): SeedContact[] {
   const raw = process.env.CREW_CONTACTS;
-  if (!raw) return DEV_CONTACTS;
+  // Preview builds share the live database: never put dev data in there.
+  const fallback = process.env.VERCEL ? [] : DEV_CONTACTS;
+  if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length) return parsed as SeedContact[];
@@ -21,7 +23,7 @@ function contacts(): SeedContact[] {
   } catch {
     console.warn('CREW_CONTACTS ist kein gültiges JSON — nutze Dev-Fallback.');
   }
-  return DEV_CONTACTS;
+  return fallback;
 }
 
 export async function seedContacts() {
