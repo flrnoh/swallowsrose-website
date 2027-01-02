@@ -21,7 +21,7 @@ const year = new Date().getFullYear();
       </h2>
     </header>
 
-    <div class="grid sm:grid-cols-3 gap-10 sm:gap-6 mb-16">
+    <div class="grid md:grid-cols-3 gap-10 md:gap-6 mb-16">
       <div class="reveal">
         <p class="font-display uppercase text-xs tracking-[0.3em] text-[color:var(--color-cream)]/40 mb-3">
           <span data-lang="de">{copy.contact.bookingDE}</span>
@@ -29,11 +29,10 @@ const year = new Date().getFullYear();
         </p>
         <a
           href={`mailto:${band.bookingEmail}`}
-          class="display text-xl sm:text-2xl linky"
+          class="display text-xl md:text-lg lg:text-2xl linky"
         >
           {band.bookingEmail}
         </a>
-        {/* TODO: change the booking address in src/data/site.ts */}
       </div>
 
       <div class="reveal">
