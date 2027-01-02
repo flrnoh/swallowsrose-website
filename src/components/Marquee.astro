@@ -2,11 +2,13 @@
 interface Props {
   /** Words/phrases to rotate. Each one gets a ✸ separator between. */
   items: string[];
+  /** Lets a script replace the items later. */
+  id?: string;
   /** Full-cycle duration in seconds. Smaller = faster. */
   speed?: number;
 }
 
-const { items, speed = 40 } = Astro.props;
+const { items, id, speed = 40 } = Astro.props;
 ---
 
 <!--
@@ -14,7 +16,7 @@ const { items, speed = 40 } = Astro.props;
   -50% on the X axis so it loops seamlessly. Disabled by
   prefers-reduced-motion via the global stylesheet.
 -->
-<div class="marquee" style={`--marquee-duration:${speed}s`} role="presentation">
+<div id={id} class="marquee" style={`--marquee-duration:${speed}s`} role="presentation">
   <div class="marquee-track">
     {
       [0, 1].map((copy) => (

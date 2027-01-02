@@ -25,12 +25,12 @@ import Marquee from '../components/Marquee.astro';
   <About />
   <Tour />
   <Marquee
+    id="tour-marquee" /* Tour.astro fills in the upcoming shows; this is what shows without any. */
     items={[
-      "Tour 2027",
+      "Swallow's Rose Live",
+      "Punk Rock from Bavaria",
       "Festival Season",
-      "Soizfest",
-      "Rock am Hinkelhof",
-      "EMS Noise Rockfest",
+      "On Tour",
       "See You On The Road",
     ]}
     speed={45}
