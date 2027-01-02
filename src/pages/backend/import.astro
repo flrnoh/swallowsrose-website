@@ -63,6 +63,7 @@ const btn = 'rounded-lg bg-teal px-4 py-2 font-display text-base uppercase track
         <label class="flex items-center gap-2"><input id="v-book" type="checkbox" class="accent-teal" /> nur mit Booking-Person</label>
       </div>
       <p id="v-info" class="mt-3 text-xs text-cream/50"></p>
+      <button id="v-all" type="button" class="mt-3 rounded-lg border border-teal/50 px-4 py-2 text-sm text-teal transition-colors hover:border-flame hover:text-flame"></button>
       <ul id="v-list" class="mt-3 flex flex-col gap-2"></ul>
       <button class:list={[btn, 'sticky bottom-4 mt-4']}>0 Läden übernehmen</button>
     </form>
@@ -93,7 +94,7 @@ const btn = 'rounded-lg bg-teal px-4 py-2 font-display text-base uppercase track
   const MAX = 50; // venue rows shown at once
   const showForm = $<HTMLFormElement>('shows');
   const venueForm = $<HTMLFormElement>('venues');
-  const venueBtn = venueForm.querySelector('button')!;
+  const venueBtn = venueForm.querySelector<HTMLButtonElement>('button:not([type])')!;
 
   const say = (text: string, ok = true) => {
     $('msg').textContent = text;
@@ -156,6 +157,7 @@ const btn = 'rounded-lg bg-teal px-4 py-2 font-display text-base uppercase track
 
   // — Venues —
   let venues: { v: Venue; hay: string }[] = [];
+  let hits: Venue[] = []; // all matches, not just the rows on screen
   const picked = new Set<Venue>();
   const key = (name: string, city: string) => `${fold(name)}|${fold(city)}`;
   const known = new Set(contacts.flatMap((c) => [key(c.name, c.city), c.email.toLowerCase()]).filter(Boolean));
@@ -163,9 +165,9 @@ const btn = 'rounded-lg bg-teal px-4 py-2 font-display text-base uppercase track
     const words = fold($<HTMLInputElement>('v-q').value).split(/\s+/).filter(Boolean);
     const mail = $<HTMLInputElement>('v-mail').checked;
     const book = $<HTMLInputElement>('v-book').checked;
-    const hits = venues.filter(({ v, hay }) => (!mail || v.email) && (!book || v.booking) && words.every((w) => hay.includes(w)));
+    hits = venues.filter(({ v, hay }) => (!mail || v.email) && (!book || v.booking) && words.every((w) => hay.includes(w))).map(({ v }) => v);
     $('v-list').replaceChildren(
-      ...hits.slice(0, MAX).map(({ v }) => {
+      ...hits.slice(0, MAX).map((v) => {
         const { li, box } = row([v.name, v.city].filter(Boolean).join(', '), [v.person, v.email, v.notes].filter(Boolean).join(' · '), '', picked.has(v));
         box.addEventListener('change', () => {
           if (box.checked) picked.add(v);
@@ -176,25 +178,43 @@ const btn = 'rounded-lg bg-teal px-4 py-2 font-display text-base uppercase track
       }),
     );
     $('v-info').textContent = `${hits.length} Treffer${hits.length > MAX ? `, die ersten ${MAX} werden gezeigt. Such nach Ort oder Name, um einzugrenzen.` : ''}`;
+    paintButton();
   }
-  const paintButton = () => (venueBtn.textContent = `${picked.size} ${picked.size === 1 ? 'Laden' : 'Läden'} übernehmen`);
+  const allPicked = () => hits.every((v) => picked.has(v));
+  function paintButton() {
+    venueBtn.textContent = `${picked.size} ${picked.size === 1 ? 'Laden' : 'Läden'} übernehmen`;
+    $('v-all').hidden = !hits.length;
+    $('v-all').textContent = allPicked() ? 'Auswahl aufheben' : `Alle ${hits.length} Treffer auswählen`;
+  }
+  $('v-all').addEventListener('click', () => {
+    const all = allPicked();
+    for (const v of hits) all ? picked.delete(v) : picked.add(v);
+    paintVenues();
+  });
   for (const id of ['v-q', 'v-mail', 'v-book']) $(id).addEventListener('input', paintVenues);
   $('v-q').addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault());
   venueForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const list = [...picked];
     if (!list.length) return say('Bitte mindestens einen Laden anhaken.', false);
-    if (list.length > 500) return say('Bitte höchstens 500 Läden auf einmal.', false);
     venueBtn.disabled = true;
-    const { ok, data } = await post('/api/contacts/import', { contacts: list.map(({ booking: _b, ...c }) => c) });
+    let done = 0;
+    let error = '';
+    // The endpoint takes up to 500 rows; what went through leaves the list, so a retry adds nothing twice.
+    for (let i = 0; i < list.length && !error; i += 250) {
+      const part = list.slice(i, i + 250);
+      const { ok, data } = await post('/api/contacts/import', { contacts: part.map(({ booking: _b, ...c }) => c) });
+      if (ok) {
+        done += part.length;
+        for (const v of part) picked.delete(v);
+        const sent = new Set(part);
+        venues = venues.filter(({ v }) => !sent.has(v));
+      } else error = data.error ?? 'Übernehmen fehlgeschlagen.';
+    }
     venueBtn.disabled = false;
-    if (!ok) return say(data.error ?? 'Übernehmen fehlgeschlagen.', false);
-    venues = venues.filter(({ v }) => !picked.has(v));
-    picked.clear();
-    paintButton();
     paintVenues();
     $('v-count').textContent = String(venues.length);
-    say(`${data.count} ${data.count === 1 ? 'Laden' : 'Läden'} in die Kontakte übernommen.`);
+    say(`${done} ${done === 1 ? 'Laden' : 'Läden'} in die Kontakte übernommen.${error && ` Danach kam ein Fehler: ${error}`}`, !error);
   });
 
   $<HTMLInputElement>('file').addEventListener('change', async (e) => {
