@@ -117,7 +117,8 @@ generieren, falls aus einer Gruppenaufnahme.
 
 ### Marquee-Slogans tauschen
 
-`src/pages/index.astro` → die `items`-Arrays der `<Marquee>`-Komponenten.
+`src/pages/index.astro` → die `items`-Arrays der `<Marquee>`-Komponenten. Das Laufband unter der
+Tour füllt `Tour.astro` automatisch mit den anstehenden Shows (die `items` dort sind nur der Ersatz ohne Termine).
 
 ## DSGVO / Datenschutz — was die Seite tut
 
