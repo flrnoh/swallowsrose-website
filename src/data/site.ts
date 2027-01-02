@@ -3,7 +3,7 @@
 export const band = {
   name: "Swallow's Rose",
   origin: 'Bayerischer Wald',
-  // Steht im Footer. Im Impressum steht swallowsrose@web.de (leitet an booking@ weiter).
+  // Steht im Footer. Im Impressum (impressum.astro) steht dieselbe Adresse.
   bookingEmail: 'booking@swallowsrose.com',
   bookingPhone: '+49 171 2262714',
 };
