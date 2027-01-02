@@ -101,7 +101,7 @@ ankreuzen; er erscheint automatisch im Tourkalender auf swallowsrose.com
 Termine, die schon von Hand im Google Kalender der Band stehen, übernimmt man auf
 derselben Seite über „Termine aus Google holen". Im Code stehen keine Tourdaten mehr.
 
-Tickets-Zelle: `ticketUrl` gesetzt → „Tickets →"-Link, sonst „Bald" / „Soon".
+Tickets-Zelle: `ticketUrl` gesetzt → „Tickets →"-Link, sonst „Tickets TBA". Fehlt Stadt oder Venue, steht dort „TBA".
 
 ### Bio-Text ändern (DE + EN)
 
