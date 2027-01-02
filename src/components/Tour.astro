@@ -7,7 +7,7 @@ import { copy } from '../data/copy.ts';
     <header class="reveal mb-6">
       <div class="section-mark">
         <span>// 03 — Live</span>
-        <span class="section-mark-tag">[ Tour 2026 ]</span>
+        <span class="section-mark-tag">[ Tour 2027 ]</span>
       </div>
       <h2 class="display section-headline">
         <span data-lang="de">{copy.tour.headlineDE}</span>
@@ -56,16 +56,18 @@ import { copy } from '../data/copy.ts';
            <span aria-hidden="true">&rarr;</span>
          </a>`
       : `<span class="text-xs uppercase tracking-[0.2em] text-[color:var(--color-cream)]/35">
-           <span data-lang="de"${hid(true)}>Bald</span><span data-lang="en"${hid(false)}>Soon</span>
+           Tickets TBA
          </span>`;
+    // Missing details read "TBA"; one TBA is enough when city and venue are both open.
+    const venue = d.venue || (d.city ? 'Venue TBA' : '');
 
     return `<li data-tour-row class="group grid grid-cols-12 items-center gap-4 py-5 sm:py-6 transition-colors hover:bg-[color:var(--color-ink-soft)]">
       <time datetime="${esc(d.date)}" class="col-span-12 sm:col-span-4 display text-[clamp(2rem,5vw,3.5rem)] leading-[0.95] tracking-[-0.03em] text-[color:var(--color-flame)]">
         <span data-lang="de"${hid(true)}>${esc(d.dateLabelDE)}</span><span data-lang="en"${hid(false)}>${esc(d.dateLabelEN)}</span>
       </time>
       <div class="col-span-7 sm:col-span-6">
-        <p class="display text-2xl sm:text-3xl leading-none">${esc(d.city)}</p>
-        <p class="mt-1 text-sm text-[color:var(--color-cream)]/65">${esc(d.venue)}</p>
+        <p class="display text-2xl sm:text-3xl leading-none">${esc(d.city || 'TBA')}</p>
+        <p class="mt-1 text-sm text-[color:var(--color-cream)]/65">${esc(venue)}</p>
       </div>
       <div data-tickets-cell class="col-span-5 sm:col-span-2 text-right">${tickets}</div>
     </li>`;
