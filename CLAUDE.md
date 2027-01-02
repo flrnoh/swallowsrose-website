@@ -242,6 +242,14 @@ Pipeline-Felder nicht an).
   **Vertrag**: `event.contractStatus`.
 - Bestätigte Gigs haben **„Show davor/danach suchen"** → Streckensuche (Tourplaner).
 
+### Import aus Dominiks Booking-Tool (`/backend/import`)
+
+Liest die Datei aus „Sicherung herunterladen" des Tools (`src/lib/booking-tool.ts`, rein im
+Browser; verschickt wird nur, was angehakt ist). Shows werden über das Datum vorhandenen Gigs
+zugeordnet und füllen nur leere Felder in Gig + Gig-Sheet (`src/lib/booking-import.ts`,
+`/api/events/import-tool`); neue Shows sind nie öffentlich. Deal und Geld landen in den Notizen
+des Gig-Sheets, nicht des Gigs (die gehen zu Google). Läden gehen als `venue` in die Kontakte.
+
 ### Google Kalender (bestätigte Gigs)
 
 Bestätigte Gigs landen automatisch im gemeinsamen Google Kalender der Band; Änderung,
