@@ -1,0 +1,221 @@
+---
+// Import from Dominik's booking tool. The backup file is read in the browser
+// (src/lib/booking-tool.ts); only the ticked entries are sent to the server.
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import { GIG_LABELS, type Existing } from '../../lib/booking-tool';
+import { listContacts } from '../../lib/contacts';
+import { dayOf } from '../../lib/dates';
+import { listGigs } from '../../lib/events';
+import { getSheetsForEvents, SHEET_FIELDS } from '../../lib/gigsheets';
+
+const gigs = await listGigs();
+const sheets = new Map((await getSheetsForEvents(gigs.map((g) => g.id))).map((s) => [s.eventId, s]));
+const existing: Existing[] = gigs.map((g) => ({
+  id: g.id,
+  day: dayOf(g.startAt),
+  title: g.title,
+  status: g.status,
+  city: g.city ?? '',
+  location: g.location ?? '',
+  filled: [
+    ...(Object.keys(GIG_LABELS) as (keyof typeof GIG_LABELS)[]).filter((f) => g[f]),
+    ...SHEET_FIELDS.filter((f) => sheets.get(g.id)?.[f]).map((f) => `sheet.${f}`),
+  ],
+}));
+const contacts = (await listContacts()).map((c) => ({ name: c.name, city: c.city ?? '', email: c.email ?? '' }));
+const btn = 'rounded-lg bg-teal px-4 py-2 font-display text-base uppercase tracking-wide text-ink transition-opacity hover:opacity-90 disabled:opacity-50';
+---
+
+<Layout title="Import — Swallow's Rose Crew" chrome={false}>
+  <section class="mx-auto min-h-[100dvh] max-w-3xl px-6 py-16">
+    <a href="/backend/gigs" class="mb-8 inline-block text-xs uppercase tracking-[0.2em] text-cream-soft transition-colors hover:text-flame">← Gig-Pipeline</a>
+    <p class="mb-2 text-xs uppercase tracking-[0.3em] text-flame">Booking</p>
+    <h1 class="text-5xl">Import</h1>
+    <p class="mt-3 text-sm text-cream-soft">
+      Holt Shows und Läden aus Dominiks Booking-Tool. Dort unter „Einstellungen“ auf „Sicherung herunterladen“ klicken und die Datei hier auswählen.
+      Du siehst erst eine Vorschau, gespeichert wird nur, was du anhakst.
+    </p>
+    <label class="mt-8 block rounded-xl border border-teal/30 bg-teal/5 p-5 text-sm text-cream-soft">
+      Sicherungsdatei
+      <input id="file" type="file" accept=".json,application/json" class="mt-3 block w-full text-sm text-cream file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-teal file:px-4 file:py-2 file:text-ink" />
+    </label>
+    <p id="msg" role="status" class="mt-4 text-sm text-teal"></p>
+
+    <form id="shows" hidden class="mt-8">
+      <h2 class="text-2xl">Shows (<span id="s-count"></span>)</h2>
+      <p class="mt-2 text-sm text-cream-soft">
+        Vorhandene Gigs werden nur ergänzt, nichts wird überschrieben. Bei Gigs, die schon öffentlich sind, erscheinen Stadt und Venue danach auf der Website.
+        Neue Shows sind erst mal nicht öffentlich.
+      </p>
+      <ul id="s-list" class="mt-4 flex flex-col gap-2"></ul>
+      <button class:list={[btn, 'mt-4']}>Ausgewählte Shows übernehmen</button>
+    </form>
+
+    <form id="venues" hidden class="mt-12">
+      <h2 class="text-2xl">Läden (<span id="v-count"></span> neu)</h2>
+      <p class="mt-2 text-sm text-cream-soft">Läden, die schon in euren Kontakten stehen, sind ausgeblendet. Die Daten stammen zum Teil automatisch von Websites, also vor dem Anschreiben prüfen.</p>
+      <input id="v-q" type="search" placeholder="Suchen … (Name, Ort, Musikrichtung)" autocomplete="off"
+        class="mt-4 w-full rounded-lg border border-cream/15 bg-ink px-4 py-3 text-cream outline-none placeholder:text-cream/30 focus:border-flame" />
+      <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-cream-soft">
+        <label class="flex items-center gap-2"><input id="v-mail" type="checkbox" checked class="accent-teal" /> nur mit E-Mail</label>
+        <label class="flex items-center gap-2"><input id="v-book" type="checkbox" class="accent-teal" /> nur mit Booking-Person</label>
+      </div>
+      <p id="v-info" class="mt-3 text-xs text-cream/50"></p>
+      <ul id="v-list" class="mt-3 flex flex-col gap-2"></ul>
+      <button class:list={[btn, 'sticky bottom-4 mt-4']}>0 Läden übernehmen</button>
+    </form>
+
+    <template id="row">
+      <li>
+        <label class="flex cursor-pointer gap-3 rounded-lg border border-cream/10 bg-ink-soft/50 p-3">
+          <input type="checkbox" class="mt-1 shrink-0 accent-teal" />
+          <span class="min-w-0">
+            <span data-title class="block break-words text-cream"></span>
+            <span data-sub class="block break-words text-sm text-cream-soft"></span>
+            <span data-warn class="block text-sm text-flame"></span>
+          </span>
+        </label>
+      </li>
+    </template>
+  </section>
+  <script id="data" type="application/json" set:html={JSON.stringify({ existing, contacts }).replace(/</g, '\\u003c')}></script>
+</Layout>
+
+<script>
+  import { fold, matchShows, parseBackup, type Existing, type Match, type Venue } from '../../lib/booking-tool';
+
+  const { existing, contacts } = JSON.parse(document.getElementById('data')!.textContent!) as {
+    existing: Existing[]; contacts: { name: string; city: string; email: string }[];
+  };
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const MAX = 50; // venue rows shown at once
+  const showForm = $<HTMLFormElement>('shows');
+  const venueForm = $<HTMLFormElement>('venues');
+  const venueBtn = venueForm.querySelector('button')!;
+
+  const say = (text: string, ok = true) => {
+    $('msg').textContent = text;
+    $('msg').style.color = ok ? 'var(--color-teal)' : 'var(--color-flame)';
+    $('msg').scrollIntoView({ block: 'center' });
+  };
+  async function post(url: string, body: unknown) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    return { ok: !!res?.ok, data: (await res?.json().catch(() => null)) ?? {} };
+  }
+  function row(title: string, sub: string, warn: string, checked: boolean, disabled = false) {
+    const li = $<HTMLTemplateElement>('row').content.firstElementChild!.cloneNode(true) as HTMLElement;
+    li.querySelector('[data-title]')!.textContent = title;
+    li.querySelector('[data-sub]')!.textContent = sub;
+    li.querySelector('[data-warn]')!.textContent = warn;
+    const box = li.querySelector('input')!;
+    box.checked = checked;
+    box.disabled = disabled;
+    return { li, box };
+  }
+
+  // — Shows —
+  const day = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+  let matches: { m: Match; box: HTMLInputElement }[] = [];
+  function renderShows(list: Match[]) {
+    matches = list.map((m) => {
+      const { show, gig, fills } = m;
+      const when = show.day ? day.format(new Date(`${show.day}T12:00:00Z`)) : 'ohne Datum';
+      const name = [show.gig.location, show.gig.city].filter(Boolean).join(', ') || show.title;
+      const sub = gig
+        ? `Passt zu „${gig.title}“. ${fills.length ? `Ergänzt: ${fills.join(', ')}` : 'Da fehlt nichts.'}`
+        : `Neu, im Tool: ${show.toolStatus}${fills.length ? `. Übernimmt: ${fills.join(', ')}` : ''}`;
+      const warn = !show.day
+        ? 'Ohne Datum nicht übernehmbar.'
+        : m.unclear
+          ? 'An dem Tag gibt es mehrere Gigs, keiner passt eindeutig.'
+          : gig && show.status !== gig.status && show.status === 'abgesagt'
+            ? 'Im Tool abgesagt, im Backend nicht. Bitte prüfen.'
+            : '';
+      const { li, box } = row(`${when} · ${name}`, sub, warn, !!gig && fills.length > 0 && !warn, !show.day || (!!gig && !fills.length));
+      $('s-list').append(li);
+      return { m, box };
+    });
+    $('s-count').textContent = String(list.length);
+    showForm.hidden = !list.length;
+  }
+  showForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const items = matches.filter((x) => x.box.checked).map(({ m }) => ({ eventId: m.gig?.id ?? null, show: m.show }));
+    if (!items.length) return say('Bitte mindestens eine Show anhaken.', false);
+    const btn = showForm.querySelector('button')!;
+    btn.disabled = true;
+    const { ok, data } = await post('/api/events/import-tool', { items });
+    btn.disabled = ok;
+    if (!ok) return say(data.error ?? 'Übernehmen fehlgeschlagen.', false);
+    if (data.calendarWarning) alert(data.calendarWarning);
+    showForm.hidden = true;
+    say(`${data.filled} Gigs ergänzt, ${data.created} neu angelegt. Du findest sie in der Gig-Pipeline.`);
+  });
+
+  // — Venues —
+  let venues: { v: Venue; hay: string }[] = [];
+  const picked = new Set<Venue>();
+  const key = (name: string, city: string) => `${fold(name)}|${fold(city)}`;
+  const known = new Set(contacts.flatMap((c) => [key(c.name, c.city), c.email.toLowerCase()]).filter(Boolean));
+  function paintVenues() {
+    const words = fold($<HTMLInputElement>('v-q').value).split(/\s+/).filter(Boolean);
+    const mail = $<HTMLInputElement>('v-mail').checked;
+    const book = $<HTMLInputElement>('v-book').checked;
+    const hits = venues.filter(({ v, hay }) => (!mail || v.email) && (!book || v.booking) && words.every((w) => hay.includes(w)));
+    $('v-list').replaceChildren(
+      ...hits.slice(0, MAX).map(({ v }) => {
+        const { li, box } = row([v.name, v.city].filter(Boolean).join(', '), [v.person, v.email, v.notes].filter(Boolean).join(' · '), '', picked.has(v));
+        box.addEventListener('change', () => {
+          if (box.checked) picked.add(v);
+          else picked.delete(v);
+          paintButton();
+        });
+        return li;
+      }),
+    );
+    $('v-info').textContent = `${hits.length} Treffer${hits.length > MAX ? `, die ersten ${MAX} werden gezeigt. Such nach Ort oder Name, um einzugrenzen.` : ''}`;
+  }
+  const paintButton = () => (venueBtn.textContent = `${picked.size} ${picked.size === 1 ? 'Laden' : 'Läden'} übernehmen`);
+  for (const id of ['v-q', 'v-mail', 'v-book']) $(id).addEventListener('input', paintVenues);
+  $('v-q').addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault());
+  venueForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const list = [...picked];
+    if (!list.length) return say('Bitte mindestens einen Laden anhaken.', false);
+    if (list.length > 500) return say('Bitte höchstens 500 Läden auf einmal.', false);
+    venueBtn.disabled = true;
+    const { ok, data } = await post('/api/contacts/import', { contacts: list.map(({ booking: _b, ...c }) => c) });
+    venueBtn.disabled = false;
+    if (!ok) return say(data.error ?? 'Übernehmen fehlgeschlagen.', false);
+    venues = venues.filter(({ v }) => !picked.has(v));
+    picked.clear();
+    paintButton();
+    paintVenues();
+    $('v-count').textContent = String(venues.length);
+    say(`${data.count} ${data.count === 1 ? 'Laden' : 'Läden'} in die Kontakte übernommen.`);
+  });
+
+  $<HTMLInputElement>('file').addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    $('s-list').replaceChildren();
+    picked.clear();
+    paintButton();
+    showForm.hidden = venueForm.hidden = true;
+    try {
+      const data = parseBackup(await file.text());
+      renderShows(matchShows(data.shows, existing));
+      venues = data.venues
+        .filter((v) => !known.has(key(v.name, v.city)) && !known.has(v.email.toLowerCase()))
+        .map((v) => ({ v, hay: fold(`${v.name} ${v.city} ${v.person} ${v.notes}`) }));
+      $('v-count').textContent = String(venues.length);
+      venueForm.hidden = !venues.length;
+      paintVenues();
+      say(data.shows.length ? '' : 'In der Datei stehen keine Shows.', !!data.shows.length);
+    } catch (err) {
+      say((err as Error).message, false);
+    }
+  });
+</script>
